@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: voiceclone-shield-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: voiceclone_shield
+      POSTGRES_USER: voiceclone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voiceclone_dev_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voiceclone -d voiceclone_shield"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: voiceclone-shield-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me-in-production}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+      DATABASE_URL: postgresql://voiceclone:${POSTGRES_PASSWORD:-voiceclone_dev_pass}@postgres:5432/voiceclone_shield
+      API_AUTH_ENABLED: ${API_AUTH_ENABLED:-false}
+      API_KEY: ${API_KEY:-change-me-in-production}
+      CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      AASIST_REPO_DIR: /workspace/ml/checkpoints/aasist_upstream
+      AASIST_CONFIG_PATH: /workspace/ml/checkpoints/aasist_upstream/config/AASIST.conf
+      AASIST_CHECKPOINT_PATH: /workspace/ml/checkpoints/aasist_upstream/models/weights/AASIST.pth
+      WHISPER_DOWNLOAD_ROOT: /workspace/ml/checkpoints/whisper
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: voiceclone-shield-ui
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  pg_data:
+

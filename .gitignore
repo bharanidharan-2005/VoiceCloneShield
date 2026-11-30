@@ -1,0 +1,40 @@
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+
+# Environment & Local Secrets
+.env
+.env.local
+
+# Local Databases & Runtime Uploads
+*.db
+*.sqlite3
+*.sqlite3-journal
+tmp_uploads/
+retained_uploads/
+staticfiles/
+
+# Node / Frontend
+node_modules/
+dist/
+npm-debug.log*
+.vite/
+
+# Large ML Caches & Licensed Datasets (never commit copyrighted corpora)
+ml/checkpoints/whisper/
+ml/datasets/asvspoof*/
+*.tar.gz
+*.zip
+*.flac
+*.wav
+*.mp3
+*.ogg
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
