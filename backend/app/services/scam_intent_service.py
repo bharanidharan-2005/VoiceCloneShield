@@ -188,7 +188,7 @@ class ScamIntentDetector:
                         lowercase=True,
                     ),
                 ),
-                ("clf", LogisticRegression(C=2.5, max_iter=500, random_state=42)),
+                ("clf", LogisticRegression(solver="liblinear", C=2.5, max_iter=500, random_state=42)),
             ]
         )
         pipe.fit(texts, labels)

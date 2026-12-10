@@ -32,6 +32,8 @@ class BinaryEvalMetrics:
     recall_spoof: float
     f1_spoof: float
     false_positive_rate: float
+    false_acceptance_rate: float
+    false_rejection_rate: float
 
 
 def compute_eer(y_true_bonafide: Sequence[int], scores_bonafide: Sequence[float]) -> Tuple[float, float]:
@@ -74,9 +76,12 @@ def compute_classification_metrics(
     rec = float(recall_score(y_true_spoof, y_pred_spoof, zero_division=0))
     f1 = float(f1_score(y_true_spoof, y_pred_spoof, zero_division=0))
 
-    # False positive rate on bona fide trials flagged as spoof
+    # False positive rate / False rejection rate on bona fide trials flagged as spoof
     bonafide_mask = y_true_bf == 1
-    fpr = float(np.mean(y_pred_spoof[bonafide_mask])) if np.any(bonafide_mask) else 0.0
+    spoof_mask = y_true_bf == 0
+    frr = float(np.mean(y_pred_spoof[bonafide_mask])) if np.any(bonafide_mask) else 0.0
+    # False acceptance rate: spoof trials accepted as bona fide (score > spoof_threshold)
+    far = float(np.mean((1 - y_pred_spoof)[spoof_mask])) if np.any(spoof_mask) else 0.0
 
     return BinaryEvalMetrics(
         count=int(len(y_true_bf)),
@@ -86,7 +91,9 @@ def compute_classification_metrics(
         precision_spoof=round(prec, 6),
         recall_spoof=round(rec, 6),
         f1_spoof=round(f1, 6),
-        false_positive_rate=round(fpr, 6),
+        false_positive_rate=round(frr, 6),
+        false_acceptance_rate=round(far, 6),
+        false_rejection_rate=round(frr, 6),
     )
 
 

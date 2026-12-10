@@ -197,6 +197,13 @@ def test_evaluation_metrics_and_stratification():
     assert m.eer == 0.0
     assert m.roc_auc == 1.0
     assert m.f1_spoof == 1.0
+    assert m.false_acceptance_rate == 0.0
+    assert m.false_rejection_rate == 0.0
+
+    # Mixed error case: 1 spoof accepted (>0.0), 1 bona fide rejected (<=0.0)
+    m_err = compute_classification_metrics([1, 1, 0, 0], [2.0, -0.5, 0.4, -2.0], spoof_threshold=0.0)
+    assert m_err.false_acceptance_rate == 0.5
+    assert m_err.false_rejection_rate == 0.5
 
     rows = [
         {"y_true_bonafide": 1, "score_bonafide": 3.0, "language": "ta"},

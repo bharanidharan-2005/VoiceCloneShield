@@ -15,6 +15,7 @@ import { AnalysisTimeline } from './audio/AnalysisTimeline.jsx';
 import { AudioPlayer } from './audio/AudioPlayer.jsx';
 import { AudioUpload } from './audio/AudioUpload.jsx';
 import { DashboardCard } from './ui/DashboardCard.jsx';
+import { CybercrimeShortcuts } from './ui/CybercrimeShortcuts.jsx';
 import { PageHeader } from './ui/PageHeader.jsx';
 import { RiskIndicator } from './ui/RiskIndicator.jsx';
 import { StatusBadge } from './ui/StatusBadge.jsx';
@@ -591,6 +592,8 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
               </div>
             </DashboardCard>
           </div>
+
+          <CybercrimeShortcuts />
         </div>
       )}
     </div>

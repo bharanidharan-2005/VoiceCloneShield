@@ -232,6 +232,9 @@ describe('VoiceClone Shield Phase 1 UI', () => {
     expect(screen.getByText('Share the OTP')).toBeInTheDocument();
     expect(screen.getByText(/Never share OTPs or UPI PINs/i)).toBeInTheDocument();
     expect(screen.getByText(/Model output is not legal proof/i)).toBeInTheDocument();
+    expect(screen.getByText(/Call 1930/i)).toBeInTheDocument();
+    expect(screen.getByText('cybercrime.gov.in')).toBeInTheDocument();
+    expect(screen.getByText('sancharsaathi.gov.in')).toBeInTheDocument();
   });
 
   test('HistoryPage filters records and opens ConfirmationModal before delete', () => {

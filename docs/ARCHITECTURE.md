@@ -1,8 +1,8 @@
-# VoiceClone Shield — Phase 1 Architecture & Android Edge Roadmap
+# VoiceClone Shield — Phase 1 Architecture
 
 ## 1. System Overview
 
-VoiceClone Shield is a privacy-first, multi-signal voice authenticity and scam-context evaluation prototype.
+VoiceClone Shield is a privacy-first, multi-signal voice authenticity and scam-context evaluation platform built with React + Vite + Tailwind CSS and Django 5 + Django REST Framework.
 
 ```
 [WAV / MP3 / OGG Upload]
@@ -32,8 +32,8 @@ VoiceClone Shield is a privacy-first, multi-signal voice authenticity and scam-c
                    - Output: likely_genuine | suspicious | inconclusive
                             │
                             ▼
-                 [Database + Report Generator]
-                   - Metadata + SHA-256 tamper-evident hash
+                 [Django ORM + Report Generator]
+                   - Metadata in PostgreSQL / SQLite + SHA-256 tamper-evident hash
                    - Temporary raw audio deleted immediately by default
                    - Downloadable PDF via ReportLab
 ```
@@ -47,16 +47,6 @@ VoiceClone Shield is a privacy-first, multi-signal voice authenticity and scam-c
   - `logits[:, 1]` = bona fide logit
   - `logit_margin = bonafide_logit - spoof_logit` (positive favors bona fide; negative favors spoof).
 
-## 3. Future Android & ONNX Runtime Mobile Architecture (Phase 2+)
+## 3. Edge & Ecosystem Design Boundaries
 
-Phase 1 explicitly avoids browser/desktop claims of SIM call interception, overlays, SMS automation, or UPI interception. To enable Phase 2+ Android deployment without rewriting business logic:
-
-1. **`AntiSpoofingDetector` Interface (`backend/app/services/detector_base.py`)**:
-   - The `predict_segments()` contract isolates PyTorch tensors from the risk engine.
-   - `ml/experiments/export_aasist_onnx.py` exports `AASIST.pth` to `aasist.onnx` (opset 17) and verifies numerical parity via `onnxruntime`.
-   - On Android, `onnxruntime-android` can load `aasist.onnx` directly on-device over 16 kHz mono PCM buffers captured via sanctioned Android `AudioRecord` / VoIP screening APIs.
-2. **`ASRAdapter` Interface (`backend/app/services/asr_service.py`)**:
-   - Can be backed on Android by Whisper-tiny/small TFLite/ONNX or Android on-device `SpeechRecognizer`.
-3. **Privacy-First Edge Inference**:
-   - Inference executes locally; no raw call audio leaves the device and no speaker voiceprints are extracted or stored.
-
+Phase 1 is strictly a web/desktop audio analysis prototype and does not perform SIM call interception, floating overlays, SMS monitoring, or UPI transaction interception. The `AntiSpoofingDetector` and `ASRAdapter` abstractions (`backend/app/services/detector_base.py`, `backend/app/services/asr_service.py`) and verified ONNX export (`ml/experiments/export_aasist_onnx.py`) establish clean interfaces for future phases without altering Phase 1 contracts.

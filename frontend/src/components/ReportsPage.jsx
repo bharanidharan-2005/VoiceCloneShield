@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, FileText, Shield } from 'lucide-react';
 import { downloadReportPdf, fetchReportJson } from '../api/client.js';
 import { DashboardCard } from './ui/DashboardCard.jsx';
+import { CybercrimeShortcuts } from './ui/CybercrimeShortcuts.jsx';
 import { EmptyState, ErrorState, LoadingSkeleton } from './ui/FeedbackStates.jsx';
 import { PageHeader } from './ui/PageHeader.jsx';
 import { RiskIndicator } from './ui/RiskIndicator.jsx';
@@ -13,7 +14,7 @@ export function ReportsPage({ history, selectedAnalysisId, onNotify }) {
   const [error, setError] = useState('');
   const [copiedHash, setCopiedHash] = useState(false);
 
-  const items = history?.items || [];
+  const items = useMemo(() => history?.items || [], [history]);
 
   useEffect(() => {
     if (selectedAnalysisId) {
@@ -200,6 +201,8 @@ export function ReportsPage({ history, selectedAnalysisId, onNotify }) {
                 <strong className="mb-1 block text-[#FBBF24]">Legal & Technical Limitations</strong>
                 {report.limitations_notice}
               </div>
+
+              <CybercrimeShortcuts />
             </div>
           </DashboardCard>
         </div>
