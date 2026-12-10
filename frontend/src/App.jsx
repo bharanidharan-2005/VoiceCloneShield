@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AudioWaveform,
+  ChevronRight,
   Cpu,
   FileText,
   History,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
   Settings,
   Shield,
   X,
@@ -22,6 +26,7 @@ import { ModelsPage } from './components/ModelsPage.jsx';
 import { OverviewPage } from './components/OverviewPage.jsx';
 import { ReportsPage } from './components/ReportsPage.jsx';
 import { SettingsPage } from './components/SettingsPage.jsx';
+import { ToastContainer } from './components/ui/Toast.jsx';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: Activity },
@@ -35,6 +40,7 @@ const NAV_ITEMS = [
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [health, setHealth] = useState(null);
   const [history, setHistory] = useState(null);
@@ -44,6 +50,19 @@ export default function App() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [toasts, setToasts] = useState([]);
+
+  const addToast = useCallback((message, type = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   const loadDashboardData = useCallback(async () => {
     setLoading(true);
@@ -51,7 +70,7 @@ export default function App() {
     try {
       const [h, hist, mods] = await Promise.all([
         fetchSystemHealth(),
-        fetchHistory({ limit: 50 }),
+        fetchHistory({ limit: 100 }),
         fetchModels(),
       ]);
       setHealth(h);
@@ -75,53 +94,82 @@ export default function App() {
       setSelectedReportId(analysisId);
       setActiveTab('scanner');
     } catch (err) {
-      setError(err.message);
+      addToast(err.message || 'Failed to load analysis record.', 'error');
     }
+  };
+
+  const handleOpenReport = (analysisId) => {
+    setSelectedReportId(analysisId);
+    setActiveTab('reports');
   };
 
   const handleAnalysisCompleted = async (result) => {
     setSelectedAnalysis(result);
     setSelectedReportId(result.analysis_id);
+    addToast(`Analysis completed for ${result.filename}`, 'success');
     await loadDashboardData();
   };
 
+  const activeNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100 flex">
+    <div className="min-h-screen bg-[#080D19] text-slate-100 flex">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/65 backdrop-blur-xs lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 transform border-r border-slate-800/90 bg-[#0a101d] transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-[#1E2D45] bg-[#0D1424] transition-all duration-200 lg:static lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        } ${sidebarCollapsed ? 'lg:w-[74px] w-64' : 'w-64'}`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/15 border border-cyan-500/40">
-              <Shield className="h-4 w-4 text-cyan-400" />
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#1E2D45] px-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#3B82F6]/40 bg-[#3B82F6]/15">
+              <Shield className="h-4 w-4 text-[#38BDF8]" />
             </div>
-            <div>
-              <p className="text-sm font-bold tracking-tight text-white">VoiceClone Shield</p>
-              <p className="font-mono text-[10px] text-cyan-400">PHASE 1 PROTOTYPE</p>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold tracking-tight text-white">
+                  VoiceClone Shield
+                </p>
+                <p className="font-mono text-[10px] tracking-wider text-[#38BDF8]">
+                  PHASE 1 SOC
+                </p>
+              </div>
+            )}
           </div>
+
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded p-1 text-slate-400 lg:hidden"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#17243A] hover:text-slate-200 lg:hidden"
             aria-label="Close Sidebar"
           >
             <X className="h-4 w-4" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-[#17243A] hover:text-slate-200 lg:inline-flex"
+            aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+            title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
         </div>
 
-        <nav className="p-3 space-y-1" aria-label="Primary Navigation">
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Primary Navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -129,64 +177,98 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                title={sidebarCollapsed ? item.label : undefined}
                 onClick={() => {
                   setActiveTab(item.id);
                   setSidebarOpen(false);
                 }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition ${
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 ${
+                  sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''
+                } ${
                   active
-                    ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                    : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200 border border-transparent'
+                    ? 'border border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#38BDF8]'
+                    : 'border border-transparent text-slate-400 hover:bg-[#17243A] hover:text-slate-100'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="absolute bottom-0 inset-x-0 border-t border-slate-800/80 p-4 text-[11px] text-slate-400">
-          <div className="flex items-center gap-2">
+        <div className="shrink-0 border-t border-[#1E2D45] p-3.5 text-[11px] text-slate-400">
+          <div className={`flex items-center gap-2 ${sidebarCollapsed ? 'lg:justify-center' : ''}`}>
             <span
-              className={`h-2 w-2 rounded-full ${
-                health?.status === 'healthy' ? 'bg-emerald-400' : 'bg-amber-400'
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                health?.status === 'healthy'
+                  ? 'bg-[#22C55E]'
+                  : health
+                    ? 'bg-[#F59E0B]'
+                    : 'bg-slate-500'
               }`}
             />
-            <span>API: {health ? health.status.toUpperCase() : 'CONNECTING...'}</span>
+            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>
+              API: {health ? health.status.toUpperCase() : loading ? 'CONNECTING...' : 'OFFLINE'}
+            </span>
           </div>
-          <p className="mt-1 text-slate-500">
-            Web prototype • No call/SMS interception
-          </p>
+          {!sidebarCollapsed && (
+            <p className="mt-1 text-[10px] text-slate-500">
+              Phase 1 Web Prototype • Privacy-first
+            </p>
+          )}
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-800/80 bg-[#070b14]/90 px-4 sm:px-6 backdrop-blur">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#1E2D45] bg-[#0D1424]/95 px-4 sm:px-6 backdrop-blur">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-lg border border-slate-800 p-2 text-slate-300 lg:hidden"
+              className="rounded-lg border border-[#1E2D45] bg-[#111C30] p-2 text-slate-300 hover:bg-[#17243A] lg:hidden"
               aria-label="Open Navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <h1 className="text-sm sm:text-base font-semibold text-slate-100">
-              {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-            </h1>
+
+            <div className="min-w-0">
+              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400">
+                <span>VoiceClone Shield</span>
+                <ChevronRight className="h-3 w-3 text-slate-600" />
+                <span className="text-slate-300">{activeNav.label}</span>
+              </div>
+              <h1 className="truncate text-sm sm:text-base font-semibold text-slate-50">
+                {activeNav.label}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-xs shrink-0">
             {health?.demo_mode_active && (
-              <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-300">
+              <span className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1 font-semibold text-[#FBBF24]">
                 DEMO MODE
               </span>
             )}
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-[#0d1424] px-3 py-1 font-mono text-[11px] text-slate-300">
+            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-[#1E2D45] bg-[#111C30] px-3 py-1 font-mono text-[11px] text-slate-300">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  health?.aasist_checkpoint_loaded ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'
+                }`}
+              />
               {health?.aasist_checkpoint_loaded ? 'AASIST Ready' : 'AASIST Offline'}
             </span>
+            <button
+              type="button"
+              onClick={loadDashboardData}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D45] bg-[#111C30] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#17243A] hover:text-white transition disabled:opacity-50"
+              title="Refresh Telemetry"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
           </div>
         </header>
 
@@ -197,6 +279,7 @@ export default function App() {
               history={history}
               loading={loading}
               error={error}
+              onRefresh={loadDashboardData}
               onNavigate={setActiveTab}
               onSelectAnalysis={handleOpenAnalysis}
             />
@@ -205,26 +288,35 @@ export default function App() {
             <AudioScannerPage
               initialAnalysis={selectedAnalysis}
               onAnalysisCompleted={handleAnalysisCompleted}
+              onNotify={addToast}
             />
           )}
           {activeTab === 'history' && (
             <HistoryPage
               history={history}
               loading={loading}
+              error={error}
               onRefresh={loadDashboardData}
               onOpenAnalysis={handleOpenAnalysis}
+              onOpenReport={handleOpenReport}
+              onNotify={addToast}
             />
           )}
           {activeTab === 'reports' && (
-            <ReportsPage history={history} selectedAnalysisId={selectedReportId} />
+            <ReportsPage
+              history={history}
+              selectedAnalysisId={selectedReportId}
+              onNotify={addToast}
+            />
           )}
           {activeTab === 'models' && (
-            <ModelsPage modelsInfo={modelsInfo} loading={loading} />
+            <ModelsPage modelsInfo={modelsInfo} health={health} loading={loading} error={error} />
           )}
-          {activeTab === 'settings' && <SettingsPage health={health} />}
+          {activeTab === 'settings' && <SettingsPage health={health} onNotify={addToast} />}
         </main>
       </div>
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }
-

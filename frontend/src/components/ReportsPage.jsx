@@ -1,15 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Shield } from 'lucide-react';
+import { Check, Copy, Download, FileText, Shield } from 'lucide-react';
 import { downloadReportPdf, fetchReportJson } from '../api/client.js';
-import { VerdictBadge } from './StatusBadges.jsx';
+import { DashboardCard } from './ui/DashboardCard.jsx';
+import { EmptyState, ErrorState, LoadingSkeleton } from './ui/FeedbackStates.jsx';
+import { PageHeader } from './ui/PageHeader.jsx';
+import { RiskIndicator } from './ui/RiskIndicator.jsx';
 
-export function ReportsPage({ history, selectedAnalysisId }) {
+export function ReportsPage({ history, selectedAnalysisId, onNotify }) {
   const [activeId, setActiveId] = useState(selectedAnalysisId || '');
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [copiedHash, setCopiedHash] = useState(false);
 
   const items = history?.items || [];
+
+  useEffect(() => {
+    if (selectedAnalysisId) {
+      setActiveId(selectedAnalysisId);
+    }
+  }, [selectedAnalysisId]);
 
   useEffect(() => {
     const idToLoad = activeId || items[0]?.analysis_id || '';
@@ -25,7 +35,7 @@ export function ReportsPage({ history, selectedAnalysisId }) {
         if (!cancelled) setReport(res);
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
+        if (!cancelled) setError(err.message || 'Failed to load report.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -35,81 +45,174 @@ export function ReportsPage({ history, selectedAnalysisId }) {
     };
   }, [activeId, items]);
 
+  const handleDownloadPdf = async () => {
+    if (!report) return;
+    try {
+      await downloadReportPdf(report.analysis_id);
+      if (onNotify) onNotify('PDF report exported.', 'success');
+    } catch (err) {
+      if (onNotify) onNotify(err.message || 'PDF export failed.', 'error');
+    }
+  };
+
+  const handleCopyHash = async () => {
+    if (!report?.report_hash || !navigator.clipboard) return;
+    await navigator.clipboard.writeText(report.report_hash);
+    setCopiedHash(true);
+    if (onNotify) onNotify('SHA-256 report hash copied.', 'info');
+    window.setTimeout(() => setCopiedHash(false), 2000);
+  };
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0d1424] p-5">
-        <div>
-          <h2 className="text-base font-semibold text-slate-100">Forensic Analysis Reports</h2>
-          <p className="text-xs text-slate-400">
-            Includes tamper-evident SHA-256 report hashes and explicit AI limitations notices.
-          </p>
-        </div>
-        {items.length > 0 && (
-          <select
-            value={activeId || items[0]?.analysis_id || ''}
-            onChange={(e) => setActiveId(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100"
-            aria-label="Select Report"
-          >
-            {items.map((it) => (
-              <option key={it.analysis_id} value={it.analysis_id}>
-                {it.filename} — {it.overall_assessment} ({it.analysis_id.slice(0, 8)})
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Forensic Analysis Reports"
+        description="Structured assessment reports with tamper-evident SHA-256 integrity hashes and downloadable PDF export."
+        actions={
+          items.length > 0 && (
+            <select
+              value={activeId || items[0]?.analysis_id || ''}
+              onChange={(e) => setActiveId(e.target.value)}
+              className="max-w-xs sm:max-w-md rounded-lg border border-[#1E2D45] bg-[#111C30] px-3 py-2 text-xs text-slate-100 focus:border-[#3B82F6] focus:outline-none"
+              aria-label="Select Report"
+            >
+              {items.map((it) => (
+                <option key={it.analysis_id} value={it.analysis_id}>
+                  {it.filename} — {it.overall_assessment} ({it.analysis_id.slice(0, 8)})
+                </option>
+              ))}
+            </select>
+          )
+        }
+      />
 
       {items.length === 0 ? (
-        <div className="flex h-52 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-[#0d1424] text-center p-6">
-          <FileText className="h-7 w-7 text-slate-500" />
-          <p className="mt-2 text-sm text-slate-300">No reports generated yet</p>
-          <p className="mt-1 text-xs text-slate-500">Analyze an audio sample first to generate JSON and PDF reports.</p>
-        </div>
+        <EmptyState
+          icon={FileText}
+          title="No reports generated yet"
+          description="Analyze a WAV, MP3, or OGG audio recording first to generate JSON and PDF forensic reports."
+        />
       ) : loading ? (
-        <div className="h-64 animate-pulse rounded-xl border border-slate-800 bg-[#0d1424]" />
+        <LoadingSkeleton rows={4} />
       ) : error ? (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-xs text-rose-200">{error}</div>
+        <ErrorState title="Report Load Error" message={error} />
       ) : report ? (
-        <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <VerdictBadge verdict={report.analysis.risk_assessment.overall_assessment} />
-                <span className="font-mono text-xs text-slate-400">
-                  {report.analysis.deepfake_assessment.model_version}
-                </span>
+        <div className="space-y-6">
+          <DashboardCard
+            title={report.analysis.filename}
+            subtitle={`Analysis ID: ${report.analysis_id} • Generated: ${new Date(
+              report.generated_at,
+            ).toLocaleString()} • Model: ${report.analysis.deepfake_assessment.model_version}`}
+            action={
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition"
+              >
+                <Download className="h-4 w-4" />
+                Download PDF Report
+              </button>
+            }
+          >
+            <div className="space-y-5">
+              <RiskIndicator
+                assessment={report.analysis.risk_assessment.overall_assessment}
+                reliabilityStatus={report.analysis.risk_assessment.reliability_status}
+                demoMode={report.analysis.deepfake_assessment.demo_mode}
+                summary={report.analysis.risk_assessment.explainable_summary}
+                indicators={report.analysis.risk_assessment.indicators}
+              />
+
+              {/* Structured Forensic Metadata Preview */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+                <InfoBox label="Format" value={report.analysis.detected_format.toUpperCase()} />
+                <InfoBox
+                  label="Duration"
+                  value={`${report.analysis.audio_quality.duration_sec.toFixed(2)}s`}
+                />
+                <InfoBox
+                  label="AASIST Margin"
+                  value={`${report.analysis.deepfake_assessment.aggregate_logit_margin.toFixed(3)} (${
+                    report.analysis.deepfake_assessment.verdict
+                  })`}
+                />
+                <InfoBox
+                  label="Audio Retention"
+                  value={report.analysis.audio_retained ? 'Retained (Consented)' : 'Purged'}
+                />
               </div>
-              <h3 className="text-base font-semibold text-white">{report.analysis.filename}</h3>
+
+              {/* Signal Contributions */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Signal Contributions
+                </h4>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {report.analysis.risk_assessment.signal_contributions.map((sig) => (
+                    <div
+                      key={sig.signal_id}
+                      className="rounded-lg border border-[#1E2D45] bg-[#0D1424] p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-200">{sig.label}</span>
+                        <span className="font-mono text-[11px] text-[#38BDF8]">{sig.status}</span>
+                      </div>
+                      <p className="mt-1.5 text-slate-400 leading-relaxed">{sig.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Transcript Snapshot */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Speech Transcript & Flagged Context
+                </h4>
+                <div className="rounded-lg border border-[#1E2D45] bg-[#080D19] p-3.5 text-xs leading-relaxed text-slate-200">
+                  {report.analysis.speech_transcription.transcript || (
+                    <span className="text-slate-500 italic">No transcript recorded.</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Integrity Hash */}
+              <div className="rounded-xl border border-[#1E2D45] bg-[#0D1424] p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#38BDF8]">
+                    <Shield className="h-4 w-4" />
+                    <span>Tamper-Evident SHA-256 Integrity Check</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyHash}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#1E2D45] bg-[#111C30] px-2.5 py-1 text-[11px] text-slate-300 hover:bg-[#17243A] transition"
+                  >
+                    {copiedHash ? <Check className="h-3 w-3 text-[#22C55E]" /> : <Copy className="h-3 w-3" />}
+                    {copiedHash ? 'Copied' : 'Copy Hash'}
+                  </button>
+                </div>
+                <p className="font-mono text-xs break-all text-slate-200">{report.report_hash}</p>
+                <p className="text-xs text-slate-400">{report.hash_purpose_note}</p>
+              </div>
+
+              {/* Limitations Notice */}
+              <div className="rounded-xl border border-[#F59E0B]/35 bg-[#F59E0B]/10 p-4 text-xs leading-relaxed text-amber-100">
+                <strong className="mb-1 block text-[#FBBF24]">Legal & Technical Limitations</strong>
+                {report.limitations_notice}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => downloadReportPdf(report.analysis_id)}
-              className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
-            >
-              <Download className="h-4 w-4" />
-              Export PDF Report
-            </button>
-          </div>
-
-          <p className="text-sm text-slate-200">{report.analysis.risk_assessment.explainable_summary}</p>
-
-          <div className="rounded-lg border border-slate-800 bg-[#080d1a] p-4 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
-              <Shield className="h-4 w-4" />
-              <span>Tamper-Evident Integrity Check</span>
-            </div>
-            <p className="font-mono text-xs break-all text-slate-300">{report.report_hash}</p>
-            <p className="text-xs text-slate-400">{report.hash_purpose_note}</p>
-          </div>
-
-          <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-4 text-xs leading-relaxed text-amber-100">
-            <strong className="block mb-1 text-amber-300">Legal & Technical Limitations</strong>
-            {report.limitations_notice}
-          </div>
+          </DashboardCard>
         </div>
       ) : null}
     </div>
   );
 }
 
+function InfoBox({ label, value }) {
+  return (
+    <div className="rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2.5">
+      <p className="text-[11px] text-slate-400">{label}</p>
+      <p className="mt-0.5 font-mono text-xs font-semibold text-slate-100">{value}</p>
+    </div>
+  );
+}

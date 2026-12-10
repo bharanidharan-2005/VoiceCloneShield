@@ -3,8 +3,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import App from './App.jsx';
 import { AudioScannerPage } from './components/AudioScannerPage.jsx';
+import { HistoryPage } from './components/HistoryPage.jsx';
+import { ModelsPage } from './components/ModelsPage.jsx';
+import { ReportsPage } from './components/ReportsPage.jsx';
 
-describe('VoiceClone Shield Dashboard', () => {
+describe('VoiceClone Shield Phase 1 UI', () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn((url) => {
       if (String(url).includes('/system/health')) {
@@ -91,7 +94,7 @@ describe('VoiceClone Shield Dashboard', () => {
     vi.restoreAllMocks();
   });
 
-  test('renders sidebar navigation, privacy posture, and navigates to Audio Scanner', async () => {
+  test('renders sidebar navigation, privacy posture, and navigates across views', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -99,14 +102,18 @@ describe('VoiceClone Shield Dashboard', () => {
     });
 
     expect(screen.getByText('AASIST Checkpoint Active')).toBeInTheDocument();
-    expect(screen.getByText('Raw recordings deleted by default after inference')).toBeInTheDocument();
+    expect(screen.getByText('Raw recordings purged by default after inference')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Audio Scanner$/i }));
     expect(screen.getByText('Audio Authenticity & Scam Context Scanner')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Run Forensic Analysis/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Settings$/i }));
+    expect(screen.getByText('Platform Settings')).toBeInTheDocument();
+    expect(screen.getByText('Dark SOC (#080D19)')).toBeInTheDocument();
   });
 
-  test('renders full analysis report view with explainable signals and limitations', () => {
+  test('renders full analysis report view with highlighted transcript, timeline, and limitations', () => {
     const sampleResult = {
       analysis_id: '12345678-1234-1234-1234-1234567890ab',
       created_at: '2026-11-29T10:00:00Z',
@@ -169,7 +176,14 @@ describe('VoiceClone Shield Dashboard', () => {
         language_supported: true,
         confidence_level: 'high',
         mean_logprob: -0.2,
-        segments: [],
+        segments: [
+          {
+            segment_index: 0,
+            start_sec: 0.0,
+            end_sec: 4.0,
+            text: 'Share the OTP immediately.',
+          },
+        ],
         warnings: [],
       },
       scam_intent: {
@@ -215,8 +229,116 @@ describe('VoiceClone Shield Dashboard', () => {
 
     expect(screen.getByText('test_call.wav')).toBeInTheDocument();
     expect(screen.getByText(/Assessment is SUSPICIOUS/i)).toBeInTheDocument();
-    expect(screen.getByText('Share the OTP immediately.')).toBeInTheDocument();
+    expect(screen.getByText('Share the OTP')).toBeInTheDocument();
     expect(screen.getByText(/Never share OTPs or UPI PINs/i)).toBeInTheDocument();
     expect(screen.getByText(/Model output is not legal proof/i)).toBeInTheDocument();
+  });
+
+  test('HistoryPage filters records and opens ConfirmationModal before delete', () => {
+    const historyData = {
+      total: 2,
+      items: [
+        {
+          analysis_id: 'aaaa1111-1111-1111-1111-111111111111',
+          created_at: new Date().toISOString(),
+          filename: 'scam_call.wav',
+          detected_format: 'wav',
+          duration_sec: 5.2,
+          overall_assessment: 'suspicious',
+          deepfake_verdict: 'spoof_suspicious',
+          scam_verdict: 'scam_indicators_detected',
+          aggregate_logit_margin: -4.2,
+          processing_latency_ms: 420,
+        },
+        {
+          analysis_id: 'bbbb2222-2222-2222-2222-222222222222',
+          created_at: new Date().toISOString(),
+          filename: 'family_chat.ogg',
+          detected_format: 'ogg',
+          duration_sec: 4.1,
+          overall_assessment: 'likely_genuine',
+          deepfake_verdict: 'bona_fide',
+          scam_verdict: 'no_scam_intent_detected',
+          aggregate_logit_margin: 3.1,
+          processing_latency_ms: 310,
+        },
+      ],
+    };
+
+    render(
+      <HistoryPage
+        history={historyData}
+        loading={false}
+        onRefresh={vi.fn()}
+        onOpenAnalysis={vi.fn()}
+        onOpenReport={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('scam_call.wav')).toBeInTheDocument();
+    expect(screen.getByText('family_chat.ogg')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Search analyses'), { target: { value: 'family' } });
+    expect(screen.queryByText('scam_call.wav')).not.toBeInTheDocument();
+    expect(screen.getByText('family_chat.ogg')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Delete family_chat.ogg'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('Delete Analysis Record')).toBeInTheDocument();
+  });
+
+  test('ModelsPage explicitly displays Not evaluated when offline benchmarks have not run', () => {
+    render(
+      <ModelsPage
+        modelsInfo={{
+          anti_spoofing_models: [
+            {
+              id: 'aasist-v1',
+              name: 'AASIST',
+              version: 'aasist-asvspoof2019-la-v1',
+              architecture: 'AASIST',
+              checkpoint_loaded: true,
+              demo_mode: false,
+              parameter_count: 297866,
+              expected_sample_rate: 16000,
+              expected_window_samples: 64600,
+              score_direction: 'Higher = bona fide.',
+              onnx_export_ready: true,
+            },
+          ],
+          asr_models: [],
+          risk_thresholds: { bonafide_margin_high: 1.5 },
+        }}
+        health={{ status: 'healthy', database_connected: true, database_dialect: 'sqlite', total_analyses: 0 }}
+        loading={false}
+      />,
+    );
+
+    expect(screen.getAllByText('Not evaluated').length).toBeGreaterThanOrEqual(6);
+  });
+
+  test('ReportsPage handles empty state and backend error state gracefully', async () => {
+    const { rerender } = render(<ReportsPage history={{ items: [] }} selectedAnalysisId="" />);
+    expect(screen.getByText('No reports generated yet')).toBeInTheDocument();
+
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new Error('nope')) }));
+    rerender(
+      <ReportsPage
+        history={{
+          items: [
+            {
+              analysis_id: 'cccc3333-3333-3333-3333-333333333333',
+              filename: 'broken.wav',
+              overall_assessment: 'inconclusive',
+            },
+          ],
+        }}
+        selectedAnalysisId="cccc3333-3333-3333-3333-333333333333"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Report Load Error')).toBeInTheDocument();
+    });
   });
 });

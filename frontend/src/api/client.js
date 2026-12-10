@@ -1,6 +1,6 @@
 /**
  * VoiceClone Shield REST API client.
- * Communicates strictly with FastAPI backend endpoints; never fabricates data.
+ * Communicates strictly with Django REST Framework backend endpoints; never fabricates data.
  */
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
@@ -24,7 +24,9 @@ async function parseError(res) {
       detail = data.detail;
     }
   } catch {
-    // ignore JSON parse errors
+    if (res.status >= 500) {
+      detail = `Backend API unreachable (HTTP ${res.status}). Ensure Django is running on http://127.0.0.1:8000.`;
+    }
   }
   const err = new Error(detail);
   err.status = res.status;
@@ -94,34 +96,78 @@ export async function deleteAnalysis(analysisId) {
   return res.json();
 }
 
-export async function analyzeAudio({
+/**
+ * Upload and analyze audio via XMLHttpRequest so upload progress can be reported cleanly
+ * while preserving the exact multipart/form-data contract with Django.
+ */
+export function analyzeAudioWithProgress({
   file,
   callerContext,
   languageHint,
   transcriptOverride,
   retainAudio,
   retentionConsent,
+  onUploadProgress,
 }) {
-  const formData = new FormData();
-  formData.append('file', file);
-  if (callerContext) {
-    formData.append('caller_context_json', JSON.stringify(callerContext));
-  }
-  if (languageHint) {
-    formData.append('language_hint', languageHint);
-  }
-  if (transcriptOverride && transcriptOverride.trim()) {
-    formData.append('transcript_override', transcriptOverride.trim());
-  }
-  formData.append('retain_audio', String(Boolean(retainAudio)));
-  formData.append('retention_consent', String(Boolean(retentionConsent)));
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (callerContext) {
+      formData.append('caller_context_json', JSON.stringify(callerContext));
+    }
+    if (languageHint) {
+      formData.append('language_hint', languageHint);
+    }
+    if (transcriptOverride && transcriptOverride.trim()) {
+      formData.append('transcript_override', transcriptOverride.trim());
+    }
+    formData.append('retain_audio', String(Boolean(retainAudio)));
+    formData.append('retention_consent', String(Boolean(retentionConsent)));
 
-  const res = await fetch(`${API_BASE}/audio/analyze`, {
-    method: 'POST',
-    headers: buildHeaders(),
-    body: formData,
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}/audio/analyze`, true);
+
+    const apiKey = sessionStorage.getItem('vcs_api_key');
+    if (apiKey) {
+      xhr.setRequestHeader('X-API-Key', apiKey);
+    }
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && onUploadProgress) {
+        const pct = Math.min(100, Math.round((evt.loaded / evt.total) * 100));
+        onUploadProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+        } else {
+          const msg =
+            data?.detail?.message ||
+            (typeof data?.detail === 'string' ? data.detail : null) ||
+            (xhr.status >= 500
+              ? `Backend API unreachable (HTTP ${xhr.status}). Ensure Django is running on http://127.0.0.1:8000.`
+              : `Analysis failed (${xhr.status})`);
+          const err = new Error(msg);
+          err.status = xhr.status;
+          reject(err);
+        }
+      } catch {
+        reject(new Error(`Unexpected response (${xhr.status})`));
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Network error communicating with Django backend on http://127.0.0.1:8000.'));
+    };
+
+    xhr.send(formData);
   });
-  if (!res.ok) throw await parseError(res);
-  return res.json();
 }
 
+export async function analyzeAudio(params) {
+  return analyzeAudioWithProgress(params);
+}

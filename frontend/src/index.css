@@ -3,8 +3,26 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --soc-bg: #080d19;
+    --soc-secondary: #0d1424;
+    --soc-card: #111c30;
+    --soc-elevated: #17243a;
+    --soc-border: #1e2d45;
+    --soc-blue: #3b82f6;
+    --soc-electric: #38bdf8;
+    --soc-purple: #8b5cf6;
+    --soc-success: #22c55e;
+    --soc-warning: #f59e0b;
+    --soc-danger: #ef4444;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
   body {
-    background-color: #070b14;
+    background-color: var(--soc-bg);
     color: #e2e8f0;
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
@@ -14,10 +32,10 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #0b1120;
+    background: var(--soc-bg);
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: #1e2d45;
     border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
@@ -25,3 +43,13 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

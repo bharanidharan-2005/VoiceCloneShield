@@ -1,133 +1,324 @@
-import React, { useState } from 'react';
-import { Download, Eye, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Eye,
+  FileText,
+  History,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { deleteAnalysis, downloadReportPdf } from '../api/client.js';
-import { VerdictBadge } from './StatusBadges.jsx';
+import { ConfirmationModal } from './ui/ConfirmationModal.jsx';
+import { DashboardCard } from './ui/DashboardCard.jsx';
+import { DataTable } from './ui/DataTable.jsx';
+import { EmptyState, ErrorState, LoadingSkeleton } from './ui/FeedbackStates.jsx';
+import { PageHeader } from './ui/PageHeader.jsx';
+import { StatusBadge } from './ui/StatusBadge.jsx';
 
-export function HistoryPage({ history, loading, onRefresh, onOpenAnalysis, onOpenReport }) {
-  const [filter, setFilter] = useState('');
-  const [busyId, setBusyId] = useState(null);
+const PAGE_SIZE = 10;
 
-  const items = (history?.items || []).filter((it) =>
-    filter ? it.overall_assessment === filter : true,
-  );
+export function HistoryPage({
+  history,
+  loading,
+  error,
+  onRefresh,
+  onOpenAnalysis,
+  onOpenReport,
+  onNotify,
+}) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [assessmentFilter, setAssessmentFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('all');
+  const [page, setPage] = useState(1);
 
-  const handleDelete = async (analysisId) => {
-    setBusyId(analysisId);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const filteredItems = useMemo(() => {
+    const raw = history?.items || [];
+    const q = searchQuery.trim().toLowerCase();
+    const now = Date.now();
+    const maxAgeMs =
+      dateFilter === '24h'
+        ? 24 * 60 * 60 * 1000
+        : dateFilter === '7d'
+          ? 7 * 24 * 60 * 60 * 1000
+          : dateFilter === '30d'
+            ? 30 * 24 * 60 * 60 * 1000
+            : null;
+
+    return raw.filter((item) => {
+      if (assessmentFilter && item.overall_assessment !== assessmentFilter) return false;
+      if (q) {
+        const matchName = item.filename.toLowerCase().includes(q);
+        const matchId = item.analysis_id.toLowerCase().includes(q);
+        if (!matchName && !matchId) return false;
+      }
+      if (maxAgeMs) {
+        const ts = new Date(item.created_at).getTime();
+        if (Number.isFinite(ts) && now - ts > maxAgeMs) return false;
+      }
+      return true;
+    });
+  }, [history, searchQuery, assessmentFilter, dateFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedItems = filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await deleteAnalysis(analysisId);
+      await deleteAnalysis(deleteTarget.analysis_id);
+      if (onNotify) onNotify(`Deleted analysis record ${deleteTarget.filename}.`, 'success');
+      setDeleteTarget(null);
       await onRefresh();
+    } catch (err) {
+      if (onNotify) onNotify(err.message || 'Failed to delete analysis.', 'error');
     } finally {
-      setBusyId(null);
+      setDeleting(false);
     }
   };
 
-  return (
-    <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-100">Analysis History</h2>
-          <p className="text-xs text-slate-400">
-            Metadata only (raw audio purged by default). Delete records anytime.
+  const handlePdfDownload = async (analysisId) => {
+    try {
+      await downloadReportPdf(analysisId);
+      if (onNotify) onNotify('PDF report download started.', 'success');
+    } catch (err) {
+      if (onNotify) onNotify(err.message || 'Failed to download PDF.', 'error');
+    }
+  };
+
+  const columns = [
+    {
+      key: 'filename',
+      header: 'Audio File',
+      render: (item) => (
+        <div className="min-w-0 max-w-[220px]">
+          <p className="truncate font-medium text-slate-100" title={item.filename}>
+            {item.filename}
+          </p>
+          <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+            {item.detected_format.toUpperCase()} • {item.duration_sec.toFixed(1)}s •{' '}
+            {item.processing_latency_ms.toFixed(0)} ms
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200"
-            aria-label="Filter by assessment"
-          >
-            <option value="">All Assessments</option>
-            <option value="suspicious">Suspicious</option>
-            <option value="likely_genuine">Likely Genuine</option>
-            <option value="inconclusive">Inconclusive</option>
-          </select>
+      ),
+    },
+    {
+      key: 'id',
+      header: 'Analysis ID',
+      render: (item) => (
+        <span className="font-mono text-[11px] text-slate-300" title={item.analysis_id}>
+          {item.analysis_id.slice(0, 8)}…
+        </span>
+      ),
+    },
+    {
+      key: 'assessment',
+      header: 'Assessment',
+      render: (item) => <StatusBadge verdict={item.overall_assessment} />,
+    },
+    {
+      key: 'aasist',
+      header: 'AASIST Score',
+      render: (item) => (
+        <div>
+          <p className="font-mono text-slate-200">{item.aggregate_logit_margin.toFixed(3)}</p>
+          <p className="text-[11px] text-slate-400">{item.deepfake_verdict}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'created_at',
+      header: 'Created',
+      render: (item) => (
+        <span className="text-slate-300 whitespace-nowrap">
+          {new Date(item.created_at).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (item) => (
+        <div className="inline-flex items-center gap-1.5">
           <button
             type="button"
-            onClick={onRefresh}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            onClick={() => onOpenAnalysis(item.analysis_id)}
+            className="rounded-lg border border-[#1E2D45] bg-[#111C30] p-1.5 text-slate-300 hover:bg-[#17243A] hover:text-white transition"
+            title="View Analysis"
+            aria-label={`View analysis ${item.filename}`}
           >
-            Refresh
+            <Eye className="h-3.5 w-3.5" />
+          </button>
+          {onOpenReport && (
+            <button
+              type="button"
+              onClick={() => onOpenReport(item.analysis_id)}
+              className="rounded-lg border border-[#1E2D45] bg-[#111C30] p-1.5 text-slate-300 hover:bg-[#17243A] hover:text-white transition"
+              title="Open Report"
+              aria-label={`Open report ${item.filename}`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handlePdfDownload(item.analysis_id)}
+            className="rounded-lg border border-[#1E2D45] bg-[#111C30] p-1.5 text-[#38BDF8] hover:bg-[#17243A] transition"
+            title="Download PDF Report"
+            aria-label={`Download PDF ${item.filename}`}
+          >
+            <Download className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeleteTarget(item)}
+            className="rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/10 p-1.5 text-[#F87171] hover:bg-[#EF4444]/20 transition"
+            title="Delete Record"
+            aria-label={`Delete ${item.filename}`}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
-      </div>
+      ),
+    },
+  ];
 
-      {loading && items.length === 0 ? (
-        <div className="h-40 animate-pulse rounded-lg bg-slate-900/60" />
-      ) : items.length === 0 ? (
-        <div className="flex h-44 flex-col items-center justify-center rounded-lg border border-dashed border-slate-800 bg-[#080d1a] text-center">
-          <p className="text-sm text-slate-300">No matching analysis records found.</p>
-          <p className="mt-1 text-xs text-slate-500">Completed scans appear here automatically.</p>
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Analysis History"
+        description="Searchable metadata archive. Raw recordings are deleted by default unless explicit retention consent was recorded."
+      />
+
+      <DashboardCard>
+        <div className="space-y-4">
+          {/* Search & Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search filename or analysis ID..."
+                aria-label="Search analyses"
+                className="w-full rounded-lg border border-[#1E2D45] bg-[#0D1424] pl-9 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#3B82F6] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={assessmentFilter}
+                onChange={(e) => {
+                  setAssessmentFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2 text-xs text-slate-200 focus:border-[#3B82F6] focus:outline-none"
+                aria-label="Filter by assessment"
+              >
+                <option value="">All Assessments</option>
+                <option value="suspicious">Suspicious</option>
+                <option value="likely_genuine">Likely Genuine</option>
+                <option value="inconclusive">Inconclusive</option>
+              </select>
+
+              <select
+                value={dateFilter}
+                onChange={(e) => {
+                  setDateFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2 text-xs text-slate-200 focus:border-[#3B82F6] focus:outline-none"
+                aria-label="Filter by date range"
+              >
+                <option value="all">All Dates</option>
+                <option value="24h">Last 24 Hours</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+              </select>
+            </div>
+          </div>
+
+          {error ? (
+            <ErrorState title="Unable to Load History" message={error} onRetry={onRefresh} />
+          ) : loading && !history ? (
+            <LoadingSkeleton rows={5} variant="table" />
+          ) : (
+            <DataTable
+              columns={columns}
+              rows={pagedItems}
+              rowKey={(item) => item.analysis_id}
+              emptyState={
+                <EmptyState
+                  icon={History}
+                  title="No matching analysis records"
+                  description="Adjust your search/filters or scan an audio recording in Audio Scanner."
+                />
+              }
+            />
+          )}
+
+          {/* Pagination */}
+          {filteredItems.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-slate-400">
+              <span>
+                Showing {(safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredItems.length)} of {filteredItems.length} records
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#1E2D45] bg-[#0D1424] px-2.5 py-1.5 text-slate-200 hover:bg-[#17243A] disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Prev
+                </button>
+                <span className="px-2 font-mono text-slate-300">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#1E2D45] bg-[#0D1424] px-2.5 py-1.5 text-slate-200 hover:bg-[#17243A] disabled:opacity-40"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-slate-400 uppercase tracking-wider">
-              <tr>
-                <th className="py-2.5 pr-4">File</th>
-                <th className="py-2.5 pr-4">Assessment</th>
-                <th className="py-2.5 pr-4">AASIST Margin</th>
-                <th className="py-2.5 pr-4">Scam Context</th>
-                <th className="py-2.5 pr-4">Duration / Latency</th>
-                <th className="py-2.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {items.map((item) => (
-                <tr key={item.analysis_id} className="hover:bg-slate-800/25">
-                  <td className="py-3 pr-4">
-                    <p className="font-medium text-slate-100">{item.filename}</p>
-                    <p className="font-mono text-[11px] text-slate-500">
-                      {new Date(item.created_at).toLocaleString()} • {item.detected_format.toUpperCase()}
-                    </p>
-                  </td>
-                  <td className="py-3 pr-4">
-                    <VerdictBadge verdict={item.overall_assessment} />
-                  </td>
-                  <td className="py-3 pr-4 font-mono text-slate-300">
-                    {item.aggregate_logit_margin.toFixed(3)} ({item.deepfake_verdict})
-                  </td>
-                  <td className="py-3 pr-4 text-slate-300">{item.scam_verdict}</td>
-                  <td className="py-3 pr-4 font-mono text-slate-400">
-                    {item.duration_sec.toFixed(1)}s / {item.processing_latency_ms.toFixed(0)} ms
-                  </td>
-                  <td className="py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onOpenAnalysis(item.analysis_id)}
-                        className="rounded border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800"
-                        title="View Analysis"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => downloadReportPdf(item.analysis_id)}
-                        className="rounded border border-slate-700 p-1.5 text-cyan-300 hover:bg-slate-800"
-                        title="Download PDF Report"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === item.analysis_id}
-                        onClick={() => handleDelete(item.analysis_id)}
-                        className="rounded border border-rose-500/30 p-1.5 text-rose-400 hover:bg-rose-950/40 disabled:opacity-40"
-                        title="Delete Record"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      </DashboardCard>
+
+      <ConfirmationModal
+        open={Boolean(deleteTarget)}
+        title="Delete Analysis Record"
+        message={
+          deleteTarget
+            ? `Permanently delete analysis "${deleteTarget.filename}" (${deleteTarget.analysis_id.slice(
+                0,
+                8,
+              )}) and any retained audio file? This action cannot be undone.`
+            : ''
+        }
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
-

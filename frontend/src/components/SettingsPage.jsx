@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
-import { KeyRound, Lock, Smartphone } from 'lucide-react';
+import {
+  HardDrive,
+  KeyRound,
+  Lock,
+  Monitor,
+  Server,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { DashboardCard } from './ui/DashboardCard.jsx';
+import { PageHeader } from './ui/PageHeader.jsx';
 
-export function SettingsPage({ health }) {
+export function SettingsPage({ health, onNotify }) {
   const [apiKeyInput, setApiKeyInput] = useState(
     () => sessionStorage.getItem('vcs_api_key') || '',
   );
@@ -11,95 +20,144 @@ export function SettingsPage({ health }) {
     e.preventDefault();
     if (apiKeyInput.trim()) {
       sessionStorage.setItem('vcs_api_key', apiKeyInput.trim());
-      setSavedNotice('API key saved in session storage for subsequent requests.');
+      const msg = 'API key saved in sessionStorage for subsequent requests.';
+      setSavedNotice(msg);
+      if (onNotify) onNotify(msg, 'success');
     } else {
       sessionStorage.removeItem('vcs_api_key');
-      setSavedNotice('API key cleared from session storage.');
+      const msg = 'API key cleared from sessionStorage.';
+      setSavedNotice(msg);
+      if (onNotify) onNotify(msg, 'info');
     }
+  };
+
+  const handleClearKey = () => {
+    setApiKeyInput('');
+    sessionStorage.removeItem('vcs_api_key');
+    const msg = 'API key cleared from sessionStorage.';
+    setSavedNotice(msg);
+    if (onNotify) onNotify(msg, 'info');
   };
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-6 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Lock className="h-5 w-5 text-emerald-400" />
-          <div>
-            <h2 className="text-base font-semibold text-slate-100">Privacy & Security Controls</h2>
-            <p className="text-xs text-slate-400">
-              Phase 1 prototype configuration and strict no-biometric guarantees.
-            </p>
+      <PageHeader
+        title="Platform Settings"
+        description="Active privacy posture, retention rules, API authentication configuration, and system runtime details."
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Appearance */}
+        <DashboardCard
+          title="Appearance"
+          subtitle="Security Operations Center visual theme"
+          action={<Monitor className="h-4 w-4 text-[#38BDF8]" />}
+        >
+          <div className="space-y-2.5 text-xs">
+            <PolicyRow label="Active Theme" value="Dark SOC (#080D19)" />
+            <PolicyRow label="Reduced Motion Support" value="System preference respected" />
           </div>
-        </div>
+        </DashboardCard>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
-          <PolicyRow label="Raw Audio Retained by Default" value="No (immediate cleanup)" />
-          <PolicyRow
-            label="Server Optional Retention Allowed"
-            value={health?.privacy_status?.server_retention_allowed ? 'Enabled (requires consent)' : 'Disabled'}
-          />
-          <PolicyRow label="Voiceprints / Speaker ID Stored" value="Never" />
-          <PolicyRow label="External Cloud Audio Upload" value="Never (local inference only)" />
-          <PolicyRow
-            label="Database Dialect"
-            value={health?.database_dialect || 'unknown'}
-          />
-          <PolicyRow
-            label="API Key Authentication"
-            value={health?.privacy_status?.api_auth_enabled ? 'Required (X-API-Key)' : 'Disabled (Dev Mode)'}
-          />
-        </div>
+        {/* Privacy */}
+        <DashboardCard
+          title="Privacy Guarantees"
+          subtitle="Enforced server-side across all analysis endpoints"
+          action={<Lock className="h-4 w-4 text-[#22C55E]" />}
+        >
+          <div className="space-y-2.5 text-xs">
+            <PolicyRow label="Voiceprints / Speaker Biometrics" value="Never extracted or stored" />
+            <PolicyRow label="External Cloud Audio Upload" value="Disabled (local inference only)" />
+          </div>
+        </DashboardCard>
+
+        {/* Audio Retention */}
+        <DashboardCard
+          title="Audio Retention Policy"
+          subtitle="Controlled by backend ALLOW_AUDIO_RETENTION and explicit consent"
+          action={<HardDrive className="h-4 w-4 text-[#8B5CF6]" />}
+        >
+          <div className="space-y-2.5 text-xs">
+            <PolicyRow label="Default Raw Audio Handling" value="Deleted immediately after scan" />
+            <PolicyRow
+              label="Server Optional Retention"
+              value={
+                health?.privacy_status?.server_retention_allowed
+                  ? 'Allowed with explicit user consent'
+                  : 'Disabled by server policy'
+              }
+            />
+          </div>
+        </DashboardCard>
+
+        {/* Application Preferences */}
+        <DashboardCard
+          title="Application Preferences & API Auth"
+          subtitle="Session-scoped credentials sent via X-API-Key when backend auth is enabled"
+          action={<SlidersHorizontal className="h-4 w-4 text-[#38BDF8]" />}
+        >
+          <form onSubmit={handleSaveKey} className="space-y-3">
+            <PolicyRow
+              label="Backend API Key Requirement"
+              value={
+                health?.privacy_status?.api_auth_enabled
+                  ? 'Required (X-API-Key)'
+                  : 'Disabled (Local Dev Mode)'
+              }
+            />
+            <div className="flex flex-wrap gap-2">
+              <div className="relative flex-1 min-w-[200px]">
+                <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="Enter X-API-Key..."
+                  aria-label="API Key"
+                  className="w-full rounded-lg border border-[#1E2D45] bg-[#080D19] pl-9 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#3B82F6] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition"
+              >
+                Save Key
+              </button>
+              <button
+                type="button"
+                onClick={handleClearKey}
+                className="rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-[#17243A] transition"
+              >
+                Clear
+              </button>
+            </div>
+            {savedNotice && <p className="text-xs text-[#4ADE80]">{savedNotice}</p>}
+          </form>
+        </DashboardCard>
       </div>
 
-      <form onSubmit={handleSaveKey} className="rounded-xl border border-slate-800 bg-[#0d1424] p-6 space-y-3">
-        <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-slate-100">Optional API Key Header (X-API-Key)</h3>
+      {/* System Information */}
+      <DashboardCard
+        title="System Information"
+        subtitle="Runtime environment reported by Django REST Framework backend"
+        action={<Server className="h-4 w-4 text-[#38BDF8]" />}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+          <PolicyRow label="Application" value={health?.app_name || 'VoiceClone Shield'} />
+          <PolicyRow label="Version" value={health?.app_version || '0.1.0-phase1'} />
+          <PolicyRow label="Environment" value={health?.environment || 'development'} />
+          <PolicyRow label="Database Dialect" value={health?.database_dialect || 'unknown'} />
         </div>
-        <p className="text-xs text-slate-400">
-          When <code className="font-mono text-cyan-300">API_AUTH_ENABLED=true</code> on the backend, enter your key
-          here (stored in browser <code className="font-mono">sessionStorage</code> only).
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="password"
-            value={apiKeyInput}
-            onChange={(e) => setApiKeyInput(e.target.value)}
-            placeholder="Enter X-API-Key..."
-            className="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
-          >
-            Save Key
-          </button>
-        </div>
-        {savedNotice && <p className="text-xs text-emerald-300">{savedNotice}</p>}
-      </form>
-
-      <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-6 space-y-2">
-        <div className="flex items-center gap-2">
-          <Smartphone className="h-4 w-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-slate-100">Phase 2+ Android & Edge Integration Boundary</h3>
-        </div>
-        <p className="text-xs leading-relaxed text-slate-400">
-          This web prototype deliberately does not perform SIM call interception, floating overlays, SMS automation,
-          or UPI transaction interception. The <code className="font-mono text-cyan-300">AntiSpoofingDetector</code>{' '}
-          and <code className="font-mono text-cyan-300">ASRAdapter</code> abstractions plus{' '}
-          <code className="font-mono text-cyan-300">ml/experiments/export_aasist_onnx.py</code> prepare the model
-          interfaces for future on-device ONNX Runtime Mobile deployment.
-        </p>
-      </div>
+      </DashboardCard>
     </div>
   );
 }
 
 function PolicyRow({ label, value }) {
   return (
-    <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080d1a] px-3 py-2.5">
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2.5">
       <span className="text-slate-400">{label}</span>
-      <span className="font-mono font-semibold text-slate-200">{value}</span>
+      <span className="font-mono font-semibold text-slate-100 text-right">{value}</span>
     </div>
   );
 }
-
