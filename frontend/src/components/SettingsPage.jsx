@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   HardDrive,
   KeyRound,
@@ -6,15 +6,55 @@ import {
   Monitor,
   Server,
   SlidersHorizontal,
+  UserCheck,
 } from 'lucide-react';
+import { updateProfile } from '../api/client.js';
 import { DashboardCard } from './ui/DashboardCard.jsx';
 import { PageHeader } from './ui/PageHeader.jsx';
 
-export function SettingsPage({ health, onNotify }) {
+export function SettingsPage({ health, user, onUserUpdated, onNotify }) {
+  const [firstName, setFirstName] = useState(user?.first_name || '');
+  const [lastName, setLastName] = useState(user?.last_name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileNotice, setProfileNotice] = useState('');
+  const [profileError, setProfileError] = useState('');
+
   const [apiKeyInput, setApiKeyInput] = useState(
     () => sessionStorage.getItem('vcs_api_key') || '',
   );
   const [savedNotice, setSavedNotice] = useState('');
+
+  useEffect(() => {
+    setFirstName(user?.first_name || '');
+    setLastName(user?.last_name || '');
+    setEmail(user?.email || '');
+  }, [user]);
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setProfileError('');
+    setProfileNotice('');
+    if (!email.trim().includes('@')) {
+      setProfileError('Enter a valid email address.');
+      return;
+    }
+    setProfileSaving(true);
+    try {
+      const updated = await updateProfile({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        email: email.trim(),
+      });
+      if (onUserUpdated) onUserUpdated(updated);
+      setProfileNotice('Profile updated successfully.');
+      if (onNotify) onNotify('Account profile updated.', 'success');
+    } catch (err) {
+      setProfileError(err.message || 'Unable to update profile.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   const handleSaveKey = (e) => {
     e.preventDefault();
@@ -42,9 +82,94 @@ export function SettingsPage({ health, onNotify }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Platform Settings"
-        description="Active privacy posture, retention rules, API authentication configuration, and system runtime details."
+        title="Platform Settings & Account Profile"
+        description="Manage your user profile, active privacy posture, retention rules, API authentication configuration, and system runtime details."
       />
+
+      {user && (
+        <DashboardCard
+          title="Account Profile"
+          subtitle={`Signed in as ${user.username}`}
+          action={<UserCheck className="h-4 w-4 text-[#38BDF8]" />}
+        >
+          <form onSubmit={handleSaveProfile} className="space-y-4" noValidate>
+            {profileError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-red-200"
+              >
+                {profileError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Username</label>
+                <input
+                  type="text"
+                  disabled
+                  value={user.username || ''}
+                  className="w-full rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2 font-mono text-xs text-slate-400"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="prof-email"
+                  className="block text-xs font-medium text-slate-300 mb-1"
+                >
+                  Email Address
+                </label>
+                <input
+                  id="prof-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-lg border border-[#1E2D45] bg-[#080D19] px-3 py-2 text-xs text-slate-100 focus:border-[#3B82F6] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="prof-first"
+                  className="block text-xs font-medium text-slate-300 mb-1"
+                >
+                  First Name
+                </label>
+                <input
+                  id="prof-first"
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="w-full rounded-lg border border-[#1E2D45] bg-[#080D19] px-3 py-2 text-xs text-slate-100 focus:border-[#3B82F6] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="prof-last"
+                  className="block text-xs font-medium text-slate-300 mb-1"
+                >
+                  Last Name
+                </label>
+                <input
+                  id="prof-last"
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="w-full rounded-lg border border-[#1E2D45] bg-[#080D19] px-3 py-2 text-xs text-slate-100 focus:border-[#3B82F6] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={profileSaving}
+                className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition disabled:opacity-50"
+              >
+                {profileSaving ? 'Saving Profile...' : 'Save Profile'}
+              </button>
+              {profileNotice && <p className="text-xs text-[#4ADE80]">{profileNotice}</p>}
+            </div>
+          </form>
+        </DashboardCard>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Appearance */}

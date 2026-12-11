@@ -2,16 +2,21 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AudioWaveform,
+  BellRing,
+  Building2,
   ChevronRight,
   Cpu,
   FileText,
   History,
+  KeyRound,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Settings,
   Shield,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -21,12 +26,18 @@ import {
   fetchSystemHealth,
 } from './api/client.js';
 import { AudioScannerPage } from './components/AudioScannerPage.jsx';
+import { AuthPages } from './components/AuthPages.jsx';
+import { GuardianAlertPage } from './components/GuardianAlertPage.jsx';
 import { HistoryPage } from './components/HistoryPage.jsx';
 import { ModelsPage } from './components/ModelsPage.jsx';
 import { OverviewPage } from './components/OverviewPage.jsx';
 import { ReportsPage } from './components/ReportsPage.jsx';
+import { SafeWordPage } from './components/SafeWordPage.jsx';
 import { SettingsPage } from './components/SettingsPage.jsx';
+import { TrustedContactsPage } from './components/TrustedContactsPage.jsx';
+import { WhitelistPage } from './components/WhitelistPage.jsx';
 import { ToastContainer } from './components/ui/Toast.jsx';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: Activity },
@@ -34,10 +45,15 @@ const NAV_ITEMS = [
   { id: 'history', label: 'Analysis History', icon: History },
   { id: 'reports', label: 'Reports', icon: FileText },
   { id: 'models', label: 'Model Performance', icon: Cpu },
+  { id: 'contacts', label: 'Trusted Contacts', icon: Users },
+  { id: 'safeword', label: 'Family Safe-Word', icon: KeyRound },
+  { id: 'guardian', label: 'Guardian Alerts', icon: BellRing },
+  { id: 'whitelist', label: 'Business Whitelist', icon: Building2 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export default function App() {
+function AuthenticatedAppShell() {
+  const { user, logout, setUser } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -51,6 +67,13 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toasts, setToasts] = useState([]);
+
+  const handleLogout = async () => {
+    setSelectedAnalysis(null);
+    setSelectedReportId('');
+    setHistory(null);
+    await logout();
+  };
 
   const addToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -139,7 +162,7 @@ export default function App() {
                   VoiceClone Shield
                 </p>
                 <p className="font-mono text-[10px] tracking-wider text-[#38BDF8]">
-                  PHASE 1 SOC
+                  PHASE 2 WEB SOC
                 </p>
               </div>
             )}
@@ -214,7 +237,7 @@ export default function App() {
           </div>
           {!sidebarCollapsed && (
             <p className="mt-1 text-[10px] text-slate-500">
-              Phase 1 Web Prototype • Privacy-first
+              Phase 2 Multi-User • Privacy-first
             </p>
           )}
         </div>
@@ -269,6 +292,19 @@ export default function App() {
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
+            <div className="hidden sm:flex items-center gap-2 rounded-lg border border-[#1E2D45] bg-[#111C30] px-2.5 py-1 text-[11px] text-slate-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" />
+              <span className="font-medium text-slate-100">{user?.username}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D45] bg-[#111C30] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-[#EF4444]/40 hover:bg-[#EF4444]/10 hover:text-red-200 transition"
+              title="Sign Out"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
           </div>
         </header>
 
@@ -312,11 +348,55 @@ export default function App() {
           {activeTab === 'models' && (
             <ModelsPage modelsInfo={modelsInfo} health={health} loading={loading} error={error} />
           )}
-          {activeTab === 'settings' && <SettingsPage health={health} onNotify={addToast} />}
+          {activeTab === 'contacts' && <TrustedContactsPage onNotify={addToast} />}
+          {activeTab === 'safeword' && <SafeWordPage onNotify={addToast} />}
+          {activeTab === 'guardian' && (
+            <GuardianAlertPage onNotify={addToast} onNavigate={setActiveTab} />
+          )}
+          {activeTab === 'whitelist' && <WhitelistPage onNotify={addToast} />}
+          {activeTab === 'settings' && (
+            <SettingsPage
+              health={health}
+              user={user}
+              onUserUpdated={setUser}
+              onNotify={addToast}
+            />
+          )}
         </main>
       </div>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
+  );
+}
+
+function AppRouter() {
+  const { user, initializing } = useAuth();
+
+  if (initializing) {
+    return (
+      <div className="min-h-screen bg-[#080D19] text-slate-200 flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3B82F6]/40 bg-[#3B82F6]/15">
+            <Shield className="h-5 w-5 animate-pulse text-[#38BDF8]" />
+          </div>
+          <p className="text-xs font-medium text-slate-300">Verifying VoiceClone Shield session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthPages />;
+  }
+
+  return <AuthenticatedAppShell />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppRouter />
+    </AuthProvider>
   );
 }

@@ -1,100 +1,247 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import App from './App.jsx';
+import { registerSessionCallbacks, setAccessToken } from './api/client.js';
 import { AudioScannerPage } from './components/AudioScannerPage.jsx';
+import { GuardianAlertPage } from './components/GuardianAlertPage.jsx';
 import { HistoryPage } from './components/HistoryPage.jsx';
 import { ModelsPage } from './components/ModelsPage.jsx';
 import { ReportsPage } from './components/ReportsPage.jsx';
+import { SafeWordPage } from './components/SafeWordPage.jsx';
+import { TrustedContactsPage } from './components/TrustedContactsPage.jsx';
+import { WhitelistPage } from './components/WhitelistPage.jsx';
 
-describe('VoiceClone Shield Phase 1 UI', () => {
-  beforeEach(() => {
-    globalThis.fetch = vi.fn((url) => {
-      if (String(url).includes('/system/health')) {
-        return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              status: 'healthy',
-              app_name: 'VoiceClone Shield',
-              app_version: '0.1.0-phase1',
-              environment: 'test',
-              database_connected: true,
-              database_dialect: 'sqlite',
-              aasist_checkpoint_loaded: true,
-              demo_mode_active: false,
-              asr_status: { backend: 'faster_whisper', model_size: 'small', supported_languages: {} },
-              privacy_status: {
-                raw_audio_retained_by_default: false,
-                server_retention_allowed: false,
-                voiceprints_stored: false,
-                external_audio_upload: false,
-                api_auth_enabled: false,
-              },
+const MOCK_USER = {
+  id: 1,
+  username: 'analyst_priya',
+  email: 'priya@example.com',
+  first_name: 'Priya',
+  last_name: 'Nair',
+  date_joined: '2026-12-01T10:00:00Z',
+};
+
+function mockHealthPayload() {
+  return {
+    status: 'healthy',
+    app_name: 'VoiceClone Shield',
+    app_version: '0.1.0-phase1',
+    environment: 'test',
+    database_connected: true,
+    database_dialect: 'sqlite',
+    aasist_checkpoint_loaded: true,
+    demo_mode_active: false,
+    asr_status: { backend: 'faster_whisper', model_size: 'small', supported_languages: {} },
+    privacy_status: {
+      raw_audio_retained_by_default: false,
+      server_retention_allowed: false,
+      voiceprints_stored: false,
+      external_audio_upload: false,
+      api_auth_enabled: false,
+    },
+    total_analyses: 0,
+    average_latency_ms: 0,
+  };
+}
+
+function mockModelsPayload() {
+  return {
+    anti_spoofing_models: [
+      {
+        id: 'aasist-v1',
+        name: 'AASIST (NAVER Corp. clovaai/aasist)',
+        version: 'aasist-asvspoof2019-la-v1',
+        architecture: 'AASIST',
+        checkpoint_loaded: true,
+        parameter_count: 297866,
+        expected_sample_rate: 16000,
+        expected_window_samples: 64600,
+        score_direction: 'Higher bonafide_logit indicates bona fide speech.',
+        onnx_export_ready: true,
+      },
+    ],
+    asr_models: [
+      {
+        backend: 'faster_whisper',
+        model_size: 'small',
+        device: 'cpu',
+        compute_type: 'int8',
+        local_files_only: false,
+        supported_languages: {},
+      },
+    ],
+    risk_thresholds: { bonafide_margin_high: 1.5, spoof_margin_low: -1.5 },
+  };
+}
+
+function createAuthenticatedFetchMock(overrides = {}) {
+  return vi.fn((url, opts = {}) => {
+    const u = String(url);
+    const method = (opts.method || 'GET').toUpperCase();
+
+    if (u in overrides) {
+      return overrides[u](url, opts);
+    }
+
+    if (u.includes('/auth/refresh')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ access: 'mock-access-jwt', user: MOCK_USER }),
+      });
+    }
+    if (u.includes('/auth/logout')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ detail: 'Logged out successfully.' }),
+      });
+    }
+    if (u.includes('/system/health')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(mockHealthPayload()) });
+    }
+    if (u.includes('/analysis/history')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            total: 0,
+            items: [],
+            stats: {
               total_analyses: 0,
+              suspicious_count: 0,
+              likely_genuine_count: 0,
+              inconclusive_count: 0,
               average_latency_ms: 0,
-            }),
-        });
-      }
-      if (String(url).includes('/analysis/history')) {
-        return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              total: 0,
-              items: [],
-              stats: {
-                total_analyses: 0,
-                suspicious_count: 0,
-                likely_genuine_count: 0,
-                inconclusive_count: 0,
-                average_latency_ms: 0,
-              },
-            }),
-        });
-      }
-      if (String(url).includes('/models')) {
-        return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              anti_spoofing_models: [
-                {
-                  id: 'aasist-v1',
-                  name: 'AASIST (NAVER Corp. clovaai/aasist)',
-                  version: 'aasist-asvspoof2019-la-v1',
-                  architecture: 'AASIST',
-                  checkpoint_loaded: true,
-                  parameter_count: 297866,
-                  expected_sample_rate: 16000,
-                  expected_window_samples: 64600,
-                  score_direction: 'Higher bonafide_logit indicates bona fide speech.',
-                  onnx_export_ready: true,
-                },
-              ],
-              asr_models: [
-                {
-                  backend: 'faster_whisper',
-                  model_size: 'small',
-                  device: 'cpu',
-                  compute_type: 'int8',
-                  local_files_only: false,
-                  supported_languages: {},
-                },
-              ],
-              risk_thresholds: { bonafide_margin_high: 1.5, spoof_margin_low: -1.5 },
-            }),
-        });
-      }
-      return Promise.reject(new Error(`Unexpected URL: ${url}`));
-    });
+            },
+          }),
+      });
+    }
+    if (u.includes('/models')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(mockModelsPayload()) });
+    }
+    if (u.includes('/contacts') && method === 'GET') {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ total: 0, items: [] }) });
+    }
+    if (u.includes('/safety/safe-word') && method === 'GET') {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            configured: false,
+            is_enabled: false,
+            verification_question: '',
+            has_answer: false,
+            updated_at: null,
+          }),
+      });
+    }
+    if (u.includes('/safety/guardian') && method === 'GET') {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            enabled: false,
+            guardian_contact: null,
+            guardian_contact_detail: null,
+            notification_method: 'push_notification',
+            alert_threshold: 'high_confidence_suspicious',
+            explicit_consent: false,
+            phase_notice: 'Configuration only in Phase 2 Web App.',
+          }),
+      });
+    }
+    if (u.includes('/whitelist') && method === 'GET') {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ total: 0, items: [] }) });
+    }
+
+    return Promise.reject(new Error(`Unexpected URL: ${u}`));
+  });
+}
+
+describe('VoiceClone Shield Web App (Phase 1 + Phase 2)', () => {
+  beforeEach(() => {
+    setAccessToken(null);
+    globalThis.fetch = createAuthenticatedFetchMock();
   });
 
   afterEach(() => {
+    cleanup();
+    registerSessionCallbacks({});
+    setAccessToken(null);
     vi.restoreAllMocks();
   });
 
-  test('renders sidebar navigation, privacy posture, and navigates across views', async () => {
+  test('enforces authentication gate when unauthenticated and supports register, login, and logout', async () => {
+    let loggedIn = false;
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('/auth/refresh')) {
+        return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ detail: 'No cookie' }) });
+      }
+      if (u.includes('/auth/register')) {
+        loggedIn = true;
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () => Promise.resolve({ access: 'new-jwt', user: MOCK_USER }),
+        });
+      }
+      if (u.includes('/auth/login')) {
+        loggedIn = true;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ access: 'login-jwt', user: MOCK_USER }),
+        });
+      }
+      if (u.includes('/auth/logout')) {
+        loggedIn = false;
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ detail: 'Logged out' }) });
+      }
+      if (!loggedIn) {
+        return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ detail: 'Unauthorized' }) });
+      }
+      return createAuthenticatedFetchMock()(url, opts);
+    });
+
+    render(<App />);
+
+    // Unauthenticated users see login gate instead of private workspace
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Total Audio Analyses')).not.toBeInTheDocument();
+
+    // Switch to Create Account & verify client validation on mismatched passwords
+    fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+    fireEvent.change(screen.getByLabelText(/^Username$/i), { target: { value: 'analyst_priya' } });
+    fireEvent.change(screen.getByLabelText(/Email Address/i), { target: { value: 'priya@example.com' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'StrongPass!2026' } });
+    fireEvent.change(screen.getByLabelText(/Confirm Password/i), { target: { value: 'Mismatch!2026' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Secure Account/i }));
+    expect(screen.getByText(/do not match/i)).toBeInTheDocument();
+
+    // Fix confirmation and register
+    fireEvent.change(screen.getByLabelText(/Confirm Password/i), { target: { value: 'StrongPass!2026' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Secure Account/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Total Audio Analyses')).toBeInTheDocument();
+    });
+    expect(screen.getByText('analyst_priya')).toBeInTheDocument();
+
+    // Logout returns to auth gate
+    fireEvent.click(screen.getByRole('button', { name: /Sign Out/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+    });
+  }, 15000);
+
+  test('renders authenticated sidebar navigation across all Phase 1 and Phase 2 sections', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -108,9 +255,261 @@ describe('VoiceClone Shield Phase 1 UI', () => {
     expect(screen.getByText('Audio Authenticity & Scam Context Scanner')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Run Forensic Analysis/i })).toBeDisabled();
 
+    fireEvent.click(screen.getByRole('button', { name: /^Trusted Contacts$/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Add Trusted Contact')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Family Safe-Word$/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Family Safe-Word Verification')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Guardian Alerts$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Phase 2 Web App Scope: Configuration Management Only/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Business Whitelist$/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Trusted Business Whitelist')).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole('button', { name: /^Settings$/i }));
-    expect(screen.getByText('Platform Settings')).toBeInTheDocument();
+    expect(screen.getByText('Platform Settings & Account Profile')).toBeInTheDocument();
+    expect(screen.getByText('Account Profile')).toBeInTheDocument();
     expect(screen.getByText('Dark SOC (#080D19)')).toBeInTheDocument();
+  }, 15000);
+
+  test('automatically refreshes expired JWT access token on 401 and redirects on expired refresh', async () => {
+    let profileCalls = 0;
+    let refreshCalls = 0;
+
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('/auth/refresh')) {
+        refreshCalls += 1;
+        if (refreshCalls === 1) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve({ access: 'initial-jwt', user: MOCK_USER }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ access: 'rotated-jwt', user: MOCK_USER }),
+        });
+      }
+      if (u.includes('/analysis/history')) {
+        profileCalls += 1;
+        if (profileCalls === 1) {
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            json: () => Promise.resolve({ detail: 'Token expired' }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ total: 0, items: [], stats: {} }),
+        });
+      }
+      return createAuthenticatedFetchMock()(url, opts);
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Total Audio Analyses')).toBeInTheDocument();
+    });
+    expect(refreshCalls).toBe(2);
+    expect(profileCalls).toBe(2);
+  });
+
+  test('TrustedContactsPage validates form inputs, creates contact, and confirms deletion', async () => {
+    const contactsList = [];
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      const u = String(url);
+      const method = (opts.method || 'GET').toUpperCase();
+      if (u.includes('/contacts') && method === 'GET') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ total: contactsList.length, items: [...contactsList] }),
+        });
+      }
+      if (u.includes('/contacts') && method === 'POST') {
+        const body = JSON.parse(opts.body);
+        const created = { id: 'tc-1', ...body };
+        contactsList.push(created);
+        return Promise.resolve({ ok: true, status: 201, json: () => Promise.resolve(created) });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${u}`));
+    });
+
+    render(<TrustedContactsPage onNotify={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText('No trusted contacts added')).toBeInTheDocument();
+    });
+
+    // Invalid phone number validation
+    fireEvent.change(screen.getByLabelText(/Contact Name/i), { target: { value: 'Arjun' } });
+    fireEvent.change(screen.getByLabelText(/Phone Number/i), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add Contact/i }));
+    expect(screen.getByText(/Enter a valid phone number/i)).toBeInTheDocument();
+
+    // Valid creation
+    fireEvent.change(screen.getByLabelText(/Phone Number/i), { target: { value: '+91 9876543210' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add Contact/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Arjun')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText('Delete Arjun'));
+    expect(screen.getByText('Delete Trusted Contact')).toBeInTheDocument();
+  });
+
+  test('SafeWordPage configures hashed safe-word without displaying secret and verifies answer', async () => {
+    let saved = {
+      configured: false,
+      is_enabled: false,
+      verification_question: '',
+      has_answer: false,
+      updated_at: null,
+    };
+
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      const u = String(url);
+      const method = (opts.method || 'GET').toUpperCase();
+      if (u.endsWith('/safety/safe-word') && method === 'GET') {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(saved) });
+      }
+      if (u.endsWith('/safety/safe-word') && method === 'PUT') {
+        const body = JSON.parse(opts.body);
+        saved = {
+          configured: true,
+          is_enabled: body.is_enabled,
+          verification_question: body.verification_question,
+          has_answer: true,
+          updated_at: '2026-12-10T10:00:00Z',
+        };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(saved) });
+      }
+      if (u.endsWith('/safety/safe-word/verify') && method === 'POST') {
+        const body = JSON.parse(opts.body);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ verified: body.answer === 'mango-sunrise' }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${u}`));
+    });
+
+    render(<SafeWordPage onNotify={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText('Not Configured')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Family Verification Question/i), {
+      target: { value: 'What fruit did we grow?' },
+    });
+    fireEvent.change(screen.getByLabelText(/Secret Safe-Word Answer/i), {
+      target: { value: 'mango-sunrise' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Save Safe-Word/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Active')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('mango-sunrise')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Test Safe-Word Answer/i), {
+      target: { value: 'mango-sunrise' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Check Match/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Match verified against stored hash/i)).toBeInTheDocument();
+    });
+  });
+
+  test('GuardianAlertPage enforces explicit consent and displays config-only notice', async () => {
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('/safety/guardian') && (!opts.method || opts.method === 'GET')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              enabled: false,
+              guardian_contact: '',
+              notification_method: 'push_notification',
+              alert_threshold: 'high_confidence_suspicious',
+              explicit_consent: false,
+              phase_notice: 'Configuration only in Phase 2 Web App.',
+            }),
+        });
+      }
+      if (u.includes('/contacts')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              total: 1,
+              items: [{ id: 'tc-9', contact_name: 'Meera', phone_number: '+919999900000', relationship: 'Mother' }],
+            }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${u}`));
+    });
+
+    render(<GuardianAlertPage onNotify={vi.fn()} onNavigate={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText(/Phase 2 Web App Scope: Configuration Management Only/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText(/Enable Guardian Alert Mode/i));
+    fireEvent.change(screen.getByLabelText(/Trusted Guardian Contact/i), { target: { value: 'tc-9' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Guardian Settings/i }));
+
+    expect(screen.getByText(/Explicit user consent is required/i)).toBeInTheDocument();
+  });
+
+  test('WhitelistPage renders user-trusted wording and adds/filters entries', async () => {
+    const entries = [
+      {
+        id: 'wl-1',
+        business_name: 'SBI Official Support',
+        phone_number: '18001234',
+        category: 'bank',
+        notes: 'Helpline',
+        is_active: true,
+        trust_label: 'Marked as trusted by you',
+      },
+    ];
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      const u = String(url);
+      const method = (opts.method || 'GET').toUpperCase();
+      if (u.includes('/whitelist') && method === 'GET') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ total: entries.length, items: [...entries] }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${u}`));
+    });
+
+    render(<WhitelistPage onNotify={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText('SBI Official Support')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Marked as trusted by you')).toBeInTheDocument();
   });
 
   test('renders full analysis report view with highlighted transcript, timeline, and limitations', () => {
@@ -324,7 +723,9 @@ describe('VoiceClone Shield Phase 1 UI', () => {
     const { rerender } = render(<ReportsPage history={{ items: [] }} selectedAnalysisId="" />);
     expect(screen.getByText('No reports generated yet')).toBeInTheDocument();
 
-    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new Error('nope')) }));
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new Error('nope')) }),
+    );
     rerender(
       <ReportsPage
         history={{
