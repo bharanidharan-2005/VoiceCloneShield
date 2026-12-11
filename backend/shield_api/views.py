@@ -11,10 +11,14 @@ from django.db import connection
 from django.db.models import Avg
 from django.http import HttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from django.db.models import Q
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from .permissions import HasValidAPIKey, SlidingWindowRateLimitPermission
 
 from app.core.config import get_settings
 from app.core.thresholds import RiskThresholds
@@ -47,6 +51,7 @@ def _parse_bool(val: str | bool | None, default: bool = False) -> bool:
 class AudioUploadView(APIView):
     """Validate audio container magic bytes, size, and duration without running inference."""
 
+    permission_classes = [IsAuthenticated, HasValidAPIKey, SlidingWindowRateLimitPermission]
     parser_classes = [MultiPartParser, FormParser]
 
     @extend_schema(summary="Validate uploaded audio file")
@@ -80,6 +85,7 @@ class AudioUploadView(APIView):
 class AudioAnalyzeView(APIView):
     """Run full audio validation, preprocessing, AASIST anti-spoofing, ASR, scam intent, and risk engine."""
 
+    permission_classes = [IsAuthenticated, HasValidAPIKey, SlidingWindowRateLimitPermission]
     parser_classes = [MultiPartParser, FormParser]
 
     @extend_schema(summary="Analyze uploaded audio for deepfake & scam context")
@@ -122,6 +128,7 @@ class AudioAnalyzeView(APIView):
                 transcript_override=transcript_override,
                 retain_audio=retain_audio,
                 retention_consent=retention_consent,
+                user=request.user,
             )
             return Response(result.model_dump(mode="json"), status=status.HTTP_200_OK)
         except AudioValidationError as exc:
@@ -137,6 +144,7 @@ class AudioAnalyzeView(APIView):
 
 
 class AnalysisHistoryView(APIView):
+    permission_classes = [IsAuthenticated, HasValidAPIKey, SlidingWindowRateLimitPermission]
     """Retrieve stored analysis metadata history and aggregate dashboard counters."""
 
     @extend_schema(
@@ -158,14 +166,30 @@ class AnalysisHistoryView(APIView):
             )
 
         assessment = request.query_params.get("assessment")
-        qs = AnalysisRecord.objects.all()
+        search = (request.query_params.get("search") or "").strip()
+        sort_param = (request.query_params.get("sort") or "-created_at").strip()
+        allowed_sorts = {
+            "-created_at",
+            "created_at",
+            "-duration_sec",
+            "duration_sec",
+            "-processing_latency_ms",
+            "processing_latency_ms",
+            "filename",
+            "-filename",
+        }
+        order_by = sort_param if sort_param in allowed_sorts else "-created_at"
+
+        qs = AnalysisRecord.objects.filter(user=request.user)
         if assessment in {"likely_genuine", "suspicious", "inconclusive"}:
             qs = qs.filter(overall_assessment=assessment)
+        if search:
+            qs = qs.filter(Q(filename__icontains=search) | Q(id__icontains=search))
 
         total_filtered = qs.count()
-        rows = list(qs.order_by("-created_at")[offset : offset + limit])
+        rows = list(qs.order_by(order_by)[offset : offset + limit])
 
-        all_qs = AnalysisRecord.objects.all()
+        all_qs = AnalysisRecord.objects.filter(user=request.user)
         total_all = all_qs.count()
         suspicious_count = all_qs.filter(overall_assessment="suspicious").count()
         genuine_count = all_qs.filter(overall_assessment="likely_genuine").count()
@@ -209,9 +233,11 @@ class AnalysisHistoryView(APIView):
 class AnalysisDetailView(APIView):
     """Retrieve or delete a persisted analysis record by ID."""
 
+    permission_classes = [IsAuthenticated, HasValidAPIKey, SlidingWindowRateLimitPermission]
+
     @extend_schema(summary="Get analysis details by ID")
     def get(self, request, analysis_id: str):
-        record = AnalysisRecord.objects.filter(id=analysis_id).first()
+        record = AnalysisRecord.objects.filter(id=analysis_id, user=request.user).first()
         if not record:
             return Response({"detail": "Analysis record not found."}, status=status.HTTP_404_NOT_FOUND)
         analysis = AnalysisResponse.model_validate_json(record.payload_json)
@@ -219,7 +245,7 @@ class AnalysisDetailView(APIView):
 
     @extend_schema(summary="Delete analysis record and any retained audio")
     def delete(self, request, analysis_id: str):
-        record = AnalysisRecord.objects.filter(id=analysis_id).first()
+        record = AnalysisRecord.objects.filter(id=analysis_id, user=request.user).first()
         if not record:
             return Response({"detail": "Analysis record not found."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -239,6 +265,7 @@ class AnalysisDetailView(APIView):
 
 
 class AnalysisReportView(APIView):
+    permission_classes = [IsAuthenticated, HasValidAPIKey, SlidingWindowRateLimitPermission]
     """Fetch tamper-evident analysis report in JSON or downloadable PDF format."""
 
     @extend_schema(
@@ -253,7 +280,7 @@ class AnalysisReportView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        record = AnalysisRecord.objects.filter(id=analysis_id).first()
+        record = AnalysisRecord.objects.filter(id=analysis_id, user=request.user).first()
         if not record:
             return Response({"detail": "Analysis record not found."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -282,6 +309,8 @@ class AnalysisReportView(APIView):
 class SystemHealthView(APIView):
     """Report model health, database connectivity, latency metrics, and privacy guarantees."""
 
+    permission_classes = [AllowAny, HasValidAPIKey, SlidingWindowRateLimitPermission]
+
     @extend_schema(summary="System health & privacy posture")
     def get(self, request):
         settings = get_settings()
@@ -297,9 +326,14 @@ class SystemHealthView(APIView):
         except Exception:
             db_ok = False
 
-        total_all = AnalysisRecord.objects.count() if db_ok else 0
+        scoped_qs = (
+            AnalysisRecord.objects.filter(user=request.user)
+            if getattr(request, "user", None) and request.user.is_authenticated
+            else AnalysisRecord.objects.none()
+        )
+        total_all = scoped_qs.count() if db_ok else 0
         avg_latency = (
-            AnalysisRecord.objects.aggregate(avg_lat=Avg("processing_latency_ms"))["avg_lat"] or 0.0
+            scoped_qs.aggregate(avg_lat=Avg("processing_latency_ms"))["avg_lat"] or 0.0
             if db_ok
             else 0.0
         )
@@ -331,6 +365,7 @@ class SystemHealthView(APIView):
 
 
 class ModelsListView(APIView):
+    permission_classes = [AllowAny, HasValidAPIKey, SlidingWindowRateLimitPermission]
     """Describe registered anti-spoofing models, ASR capabilities, and risk thresholds."""
 
     @extend_schema(summary="Registered models and risk thresholds")

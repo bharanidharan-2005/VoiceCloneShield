@@ -41,6 +41,10 @@ class SlidingWindowRateLimiter:
                 )
             bucket.append(now)
 
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
 
 _rate_limiter_instance: SlidingWindowRateLimiter | None = None
 

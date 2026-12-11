@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from rest_framework.exceptions import AuthenticationFailed, Throttled
+from rest_framework.exceptions import PermissionDenied, Throttled
 from rest_framework.permissions import BasePermission
 
 from app.core.security import RateLimitExceededError, get_rate_limiter, is_valid_api_key
@@ -14,7 +14,7 @@ class HasValidAPIKey(BasePermission):
     def has_permission(self, request, view) -> bool:
         provided = request.headers.get("X-API-Key")
         if not is_valid_api_key(provided):
-            raise AuthenticationFailed(detail="Invalid or missing X-API-Key header.")
+            raise PermissionDenied(detail="Invalid or missing X-API-Key header.")
         return True
 
 

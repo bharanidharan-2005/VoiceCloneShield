@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -41,6 +42,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "shield_api",
 ]
@@ -78,7 +80,6 @@ WSGI_APPLICATION = "voiceclone_backend.wsgi.application"
 ASGI_APPLICATION = "voiceclone_backend.asgi.application"
 
 # Database: supports PostgreSQL in Docker/prod and SQLite locally.
-# Normalize SQLAlchemy-style dialect prefix if present.
 _raw_db_url = vcs_settings.DATABASE_URL.replace("postgresql+psycopg2://", "postgresql://")
 DATABASES = {
     "default": dj_database_url.parse(
@@ -89,7 +90,7 @@ DATABASES = {
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -107,9 +108,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Match exact API paths without trailing slash redirects breaking POST uploads
 APPEND_SLASH = False
 
-# CORS settings for React Vite dev server & production nginx
+# CORS & CSRF settings for React Vite dev server & production nginx
 CORS_ALLOWED_ORIGINS = vcs_settings.cors_origin_list
 CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = vcs_settings.cors_origin_list
 CORS_ALLOW_HEADERS = [
     "accept",
     "accept-encoding",
@@ -130,23 +132,42 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = vcs_settings.max_upload_bytes
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "URL_FORMAT_OVERRIDE": None,
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         "rest_framework.renderers.BrowsableAPIRenderer",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
         "shield_api.permissions.HasValidAPIKey",
         "shield_api.permissions.SlidingWindowRateLimitPermission",
     ],
-    "UNAUTHENTICATED_USER": None,
 }
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+# HttpOnly Refresh Token Cookie Configuration
+REFRESH_COOKIE_NAME = "vcs_refresh_token"
+REFRESH_COOKIE_PATH = "/api/v1/auth/"
+REFRESH_COOKIE_SAMESITE = "Lax"
+REFRESH_COOKIE_SECURE = not DEBUG
+REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60
 
 SPECTACULAR_SETTINGS = {
     "TITLE": vcs_settings.APP_NAME,
     "DESCRIPTION": (
-        "Phase 1 AI-powered voice authenticity & multilingual scam-context detection prototype "
-        "powered by Django REST Framework, PyTorch AASIST, faster-whisper, and an explainable risk engine."
+        "Phase 2 VoiceClone Shield Web API powered by Django REST Framework, "
+        "SimpleJWT authentication, PyTorch AASIST, faster-whisper, and family safety configuration."
     ),
-    "VERSION": vcs_settings.APP_VERSION,
+    "VERSION": "0.2.0-phase2",
     "SERVE_INCLUDE_SCHEMA": False,
 }

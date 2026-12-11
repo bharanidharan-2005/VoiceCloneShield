@@ -141,6 +141,7 @@ class AnalysisOrchestrator:
         transcript_override: Optional[str] = None,
         retain_audio: bool = False,
         retention_consent: bool = False,
+        user: Optional[object] = None,
     ) -> AnalysisResponse:
         """Execute full upload -> preprocess -> AASIST -> ASR -> scam intent -> risk -> persist."""
         started = time.perf_counter()
@@ -334,6 +335,7 @@ class AnalysisOrchestrator:
 
             AnalysisRecord.objects.create(
                 id=analysis_id,
+                user=user,
                 created_at=created_at,
                 filename=display_name,
                 detected_format=preprocessed.detected_format,

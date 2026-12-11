@@ -27,6 +27,7 @@ from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from app.core.config import get_settings
+from app.core.security import get_rate_limiter
 from app.services.asr_service import ASRAdapter, ASRResult, SUPPORTED_LANGUAGES, TranscriptSegment
 from shield_api.singletons import set_asr_adapter_for_testing
 
@@ -75,6 +76,7 @@ def _make_wav_bytes(duration_sec: float = 4.5, sr: int = 16000) -> bytes:
 class VoiceCloneShieldAPIIntegrationTests(APITestCase):
     def setUp(self) -> None:
         super().setUp()
+        get_rate_limiter().reset()
         set_asr_adapter_for_testing(MockOfflineASR())
 
     def tearDown(self) -> None:
@@ -82,7 +84,7 @@ class VoiceCloneShieldAPIIntegrationTests(APITestCase):
         super().tearDown()
 
     def test_full_upload_analyze_report_delete_workflow(self):
-        # 1. Root, Health & Models endpoints
+        # 1. Root, Health & Models endpoints (public telemetry + unauthenticated protection check)
         root = self.client.get("/")
         self.assertEqual(root.status_code, 200)
         self.assertIn("Django", root.json()["framework"])
@@ -96,6 +98,23 @@ class VoiceCloneShieldAPIIntegrationTests(APITestCase):
         models_res = self.client.get("/api/v1/models")
         self.assertEqual(models_res.status_code, 200)
         self.assertTrue(models_res.json()["anti_spoofing_models"][0]["checkpoint_loaded"])
+
+        # Protected analysis endpoints must reject unauthenticated requests
+        self.assertEqual(self.client.get("/api/v1/analysis/history").status_code, 401)
+
+        # Register authenticated user and attach JWT Bearer token
+        reg_res = self.client.post(
+            "/api/v1/auth/register",
+            {
+                "username": "analyst_one",
+                "email": "analyst1@example.com",
+                "password": "StrongPassword!2026",
+            },
+            format="json",
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        access_token = reg_res.json()["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
 
         # 2. Upload validation rejects spoofed file
         bad_file = SimpleUploadedFile("evil.wav", b"<html>not-a-wav-file</html>", content_type="audio/wav")
@@ -172,6 +191,7 @@ class VoiceCloneShieldAPIIntegrationTests(APITestCase):
         self.assertEqual(after_del.status_code, 404)
 
     def test_api_key_enforcement_when_enabled(self):
+        self.client.credentials()
         settings = get_settings()
         orig_enabled = settings.API_AUTH_ENABLED
         orig_key = settings.API_KEY
