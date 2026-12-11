@@ -21,8 +21,8 @@ try {
         }
     }
 
-    Write-Host "Starting VoiceClone Shield Django backend on http://127.0.0.1:8000 (loading PyTorch/AASIST, ~20-40s on first start)..." -ForegroundColor Green
-    & .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000 --noreload
+    Write-Host "Starting VoiceClone Shield Django backend on http://127.0.0.1:8080 (loading PyTorch/AASIST, ~20-40s on first start)..." -ForegroundColor Green
+    & .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8080 --noreload
 }
 finally {
     Pop-Location

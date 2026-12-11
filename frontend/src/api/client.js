@@ -43,7 +43,7 @@ function buildHeaders(extra = {}, includeAuth = true) {
 function formatErrorPayload(data, statusCode) {
   if (!data || typeof data !== 'object') {
     return statusCode >= 500
-      ? `Backend API unreachable (HTTP ${statusCode}). Ensure Django is running on http://127.0.0.1:8000.`
+      ? `Backend API unreachable (HTTP ${statusCode}). Ensure Django is running on http://127.0.0.1:8080.`
       : `Request failed (${statusCode})`;
   }
   if (data?.detail?.message) return data.detail.message;
@@ -71,7 +71,7 @@ async function parseError(res) {
     detail = formatErrorPayload(data, res.status);
   } catch {
     if (res.status >= 500) {
-      detail = `Backend API unreachable (HTTP ${res.status}). Ensure Django is running on http://127.0.0.1:8000.`;
+      detail = `Backend API unreachable (HTTP ${res.status}). Ensure Django is running on http://127.0.0.1:8080.`;
     }
   }
   const err = new Error(detail);
@@ -314,7 +314,7 @@ function sendAnalyzeXhr(params) {
     };
 
     xhr.onerror = () => {
-      reject(new Error('Network error communicating with Django backend on http://127.0.0.1:8000.'));
+      reject(new Error('Network error communicating with Django backend on http://127.0.0.1:8080.'));
     };
 
     xhr.send(formData);

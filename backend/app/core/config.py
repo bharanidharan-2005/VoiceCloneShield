@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     API_KEY: str = "change-me-in-production"
     RATE_LIMIT_REQUESTS: int = 60
     RATE_LIMIT_WINDOW_SECONDS: int = 60
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGINS: str = "http://localhost:9876,http://127.0.0.1:9876"
 
     # Database (PostgreSQL in Docker/prod, SQLite fallback in local dev)
     DATABASE_URL: str = f"sqlite:///{(BACKEND_ROOT / 'voiceclone_shield.db').as_posix()}"

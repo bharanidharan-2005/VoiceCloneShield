@@ -33,13 +33,13 @@ services:
       DATABASE_URL: postgresql://voiceclone:${POSTGRES_PASSWORD:-voiceclone_dev_pass}@postgres:5432/voiceclone_shield
       API_AUTH_ENABLED: ${API_AUTH_ENABLED:-false}
       API_KEY: ${API_KEY:-change-me-in-production}
-      CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      CORS_ORIGINS: http://localhost:9876,http://127.0.0.1:9876
       AASIST_REPO_DIR: /workspace/ml/checkpoints/aasist_upstream
       AASIST_CONFIG_PATH: /workspace/ml/checkpoints/aasist_upstream/config/AASIST.conf
       AASIST_CHECKPOINT_PATH: /workspace/ml/checkpoints/aasist_upstream/models/weights/AASIST.pth
       WHISPER_DOWNLOAD_ROOT: /workspace/ml/checkpoints/whisper
     ports:
-      - "8000:8000"
+      - "8080:8080"
 
   frontend:
     build:
@@ -50,7 +50,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "3000:80"
+      - "9876:80"
 
 volumes:
   pg_data:
