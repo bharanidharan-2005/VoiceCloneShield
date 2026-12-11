@@ -9,8 +9,8 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Model Performance & Diagnostics"
-          description="Live status of the AASIST anti-spoofing detector, offline ASR adapter, risk thresholds, and benchmark evaluation state."
+          title="Model Diagnostics"
+          description="Live status of the voice anti-spoofing detector, speech recognition engine, active thresholds, and evaluation availability."
         />
         <LoadingSkeleton rows={4} />
       </div>
@@ -21,10 +21,10 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Model Performance & Diagnostics"
-          description="Live status of the AASIST anti-spoofing detector, offline ASR adapter, risk thresholds, and benchmark evaluation state."
+          title="Model Diagnostics"
+          description="Live status of the voice anti-spoofing detector, speech recognition engine, active thresholds, and evaluation availability."
         />
-        <ErrorState title="Model Telemetry Unavailable" message={error} />
+        <ErrorState title="Model Diagnostics Unavailable" message={error} />
       </div>
     );
   }
@@ -36,22 +36,22 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Model Performance & Diagnostics"
-        description="Verified model architecture, checkpoint availability, runtime latency, and transparent evaluation status."
+        title="Model Diagnostics"
+        description="Operational model availability, language coverage, active risk thresholds, and verified evaluation status."
       />
 
-      {/* System Health & Latency Strip */}
+      {/* Service & Model Status Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <DashboardCard>
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>System Health</span>
+            <span>Service Availability</span>
             <Activity className="h-4 w-4 text-[#22C55E]" />
           </div>
-          <p className="mt-2 text-lg font-semibold text-slate-100">
-            {health ? health.status.toUpperCase() : 'UNKNOWN'}
+          <p className="mt-2 text-lg font-semibold text-slate-100 capitalize">
+            {health ? health.status : 'Unavailable'}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-slate-400">
-            DB: {health?.database_connected ? `Connected (${health.database_dialect})` : 'Disconnected'}
+          <p className="mt-1 text-[11px] text-slate-400">
+            Data Store: {health?.database_connected ? 'Connected' : 'Unavailable'}
           </p>
         </DashboardCard>
 
@@ -65,30 +65,30 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
             {health?.total_analyses > 0
-              ? `Across ${health.total_analyses} completed analysis runs`
-              : 'No completed scans recorded yet'}
+              ? `Measured across ${health.total_analyses} completed scans`
+              : 'Run an audio scan to record latency'}
           </p>
         </DashboardCard>
 
         <DashboardCard>
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Checkpoint Status</span>
+            <span>Voice Detector Status</span>
             <Cpu className="h-4 w-4 text-[#8B5CF6]" />
           </div>
           <p className="mt-2 text-lg font-semibold text-slate-100">
-            {detector?.checkpoint_loaded ? 'Loaded (PyTorch)' : 'Unavailable'}
+            {detector?.checkpoint_loaded ? 'Ready' : 'Unavailable'}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-slate-400">
-            {detector?.demo_mode ? 'Demo mode active' : 'Real weights active'}
+          <p className="mt-1 text-[11px] text-slate-400">
+            {detector?.demo_mode ? 'Fallback preview scoring active' : 'Pretrained weights loaded'}
           </p>
         </DashboardCard>
       </div>
 
-      {/* AASIST Model Card */}
+      {/* Anti-Spoofing Detector Card */}
       {detector && (
         <DashboardCard
           title={detector.name}
-          subtitle={detector.architecture}
+          subtitle={`${detector.architecture} • Anti-Spoofing Acoustic Detector`}
           action={
             <span
               className={`rounded-full border px-3 py-1 text-xs font-semibold ${
@@ -97,43 +97,42 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
                   : 'border-[#F59E0B]/35 bg-[#F59E0B]/15 text-[#FBBF24]'
               }`}
             >
-              {detector.checkpoint_loaded ? 'Real Checkpoint Loaded' : 'Checkpoint Not Loaded'}
+              {detector.checkpoint_loaded ? 'Model Active' : 'Model Offline'}
             </span>
           }
         >
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-              <InfoTile label="Model Version" value={detector.version} />
+              <InfoTile label="Model Identifier" value={detector.version} />
               <InfoTile
                 label="Parameters"
                 value={detector.parameter_count?.toLocaleString() || '—'}
               />
               <InfoTile
-                label="Sample Rate / Window"
-                value={`${detector.expected_sample_rate} Hz / ${detector.expected_window_samples}`}
+                label="Input Rate / Window"
+                value={`${detector.expected_sample_rate} Hz / ${detector.expected_window_samples} samples`}
               />
               <InfoTile
-                label="ONNX Export"
-                value={detector.onnx_export_ready ? 'Supported' : 'Not supported'}
+                label="Portable Export"
+                value={detector.onnx_export_ready ? 'Supported' : 'Unavailable'}
               />
             </div>
 
-            <div className="rounded-lg border border-[#1E2D45] bg-[#0D1424] p-3.5 text-xs text-slate-300">
-              <strong className="text-[#38BDF8]">Score Semantics:</strong> {detector.score_direction}{' '}
-              Label mapping: <code className="font-mono text-slate-100">0 = spoof, 1 = bonafide</code>.
-              Outputs are raw logits, not fraud probabilities.
+            <div className="rounded-lg border border-[#1E2D45] bg-[#0D1424] p-3.5 text-xs text-slate-300 leading-relaxed">
+              <strong className="text-[#38BDF8]">Score Interpretation:</strong> {detector.score_direction}{' '}
+              Raw model scores reflect acoustic pattern separation and are not fraud probabilities.
             </div>
           </div>
         </DashboardCard>
       )}
 
-      {/* ASR Adapter Card */}
+      {/* Speech Recognition Coverage */}
       {asr && (
         <DashboardCard
-          title={`Multilingual ASR Adapter (${asr.backend})`}
-          subtitle={`Model size: ${asr.model_size} • Device: ${asr.device} (${asr.compute_type}) • Local-only: ${String(
-            asr.local_files_only,
-          )}`}
+          title="Multilingual Speech Recognition"
+          subtitle={`Engine: ${asr.backend} • Model tier: ${asr.model_size} • Local offline mode: ${
+            asr.local_files_only ? 'Strict' : 'Cache when available'
+          }`}
           action={<Globe2 className="h-4 w-4 text-[#38BDF8]" />}
         >
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -155,23 +154,23 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
         </DashboardCard>
       )}
 
-      {/* Thresholds & Evaluation Metrics */}
+      {/* Thresholds & Evaluation Status */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <DashboardCard
-          title="Active Risk Engine Thresholds"
-          subtitle="Validation-based configurable decision gates"
+          title="Configured Risk Decision Thresholds"
+          subtitle="Active scoring boundaries used during audio assessment"
           action={<Sliders className="h-4 w-4 text-[#38BDF8]" />}
         >
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
             {Object.entries(thresholds).map(([k, v]) => (
-              <InfoTile key={k} label={k} value={String(v)} />
+              <InfoTile key={k} label={k.replace(/_/g, ' ')} value={String(v)} />
             ))}
           </div>
         </DashboardCard>
 
         <DashboardCard
-          title="Offline Benchmark Evaluation Metrics"
-          subtitle="Reported strictly from verified local dataset evaluations"
+          title="Benchmark Evaluation Status"
+          subtitle="Metrics are displayed only from verified benchmark runs"
         >
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 text-xs">
@@ -183,10 +182,8 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
               <InfoTile label="False Positive Rate" value="Not evaluated" />
             </div>
             <p className="text-xs leading-relaxed text-slate-400">
-              Dataset benchmark metrics are not fabricated. Run{' '}
-              <code className="font-mono text-[#38BDF8]">ml/experiments/window_eval.py</code> against
-              licensed ASVspoof 2019 LA, ASVspoof 2021 LA/DF, or a consent-based Indian language
-              corpus to record real metrics.
+              No local dataset evaluation report has been recorded yet. VoiceClone Shield never
+              displays estimated or placeholder accuracy metrics.
             </p>
           </div>
         </DashboardCard>
@@ -198,7 +195,7 @@ export function ModelsPage({ modelsInfo, health, loading, error }) {
 function InfoTile({ label, value }) {
   return (
     <div className="rounded-lg border border-[#1E2D45] bg-[#0D1424] p-3">
-      <p className="text-[11px] text-slate-400">{label}</p>
+      <p className="text-[11px] capitalize text-slate-400">{label}</p>
       <p className="mt-0.5 font-mono text-xs font-semibold text-slate-100">{value}</p>
     </div>
   );

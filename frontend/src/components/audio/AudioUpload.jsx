@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { FileAudio, RefreshCw, Trash2, UploadCloud } from 'lucide-react';
+import { CheckCircle2, FileAudio, Loader2, RefreshCw, Trash2, UploadCloud } from 'lucide-react';
 
 export function AudioUpload({
   selectedFile,
@@ -21,6 +21,8 @@ export function AudioUpload({
     if (f) onFileSelect(f);
   };
 
+  const uploadingComplete = analyzing && uploadProgress >= 100;
+
   return (
     <div className="space-y-3">
       <div
@@ -41,10 +43,10 @@ export function AudioUpload({
         </div>
 
         <p className="mt-3 text-sm font-medium text-slate-100">
-          Drag and drop an audio recording here
+          Drag and drop a voice recording or call clip
         </p>
         <p className="mt-1 text-xs text-slate-400">
-          Magic-byte verified on upload • Temporary recordings deleted automatically after scan
+          Temporary audio is validated on upload and removed automatically after scanning
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
@@ -71,13 +73,13 @@ export function AudioUpload({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono text-slate-400">
-          <span className="rounded-md border border-[#1E2D45] bg-[#111C30] px-2 py-0.5">
-            Formats: WAV, MP3, OGG
+          <span className="rounded-md border border-[#1E2D45] bg-[#111C30] px-2.5 py-0.5">
+            Supported: WAV, MP3, OGG
           </span>
-          <span className="rounded-md border border-[#1E2D45] bg-[#111C30] px-2 py-0.5">
+          <span className="rounded-md border border-[#1E2D45] bg-[#111C30] px-2.5 py-0.5">
             Duration: 1s – 300s
           </span>
-          <span className="rounded-md border border-[#1E2D45] bg-[#111C30] px-2 py-0.5">
+          <span className="rounded-md border border-[#1E2D45] bg-[#111C30] px-2.5 py-0.5">
             Max Size: 25 MB
           </span>
         </div>
@@ -92,7 +94,8 @@ export function AudioUpload({
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-slate-100">{selectedFile.name}</p>
               <p className="font-mono text-[11px] text-slate-400">
-                {(selectedFile.size / 1024).toFixed(1)} KB • {selectedFile.type || 'container verified by server'}
+                {(selectedFile.size / 1024).toFixed(1)} KB •{' '}
+                {selectedFile.type || 'Audio format verified on upload'}
               </p>
             </div>
           </div>
@@ -121,22 +124,42 @@ export function AudioUpload({
       )}
 
       {analyzing && (
-        <div className="rounded-xl border border-[#1E2D45] bg-[#0D1424] p-3.5 space-y-2">
+        <div className="rounded-xl border border-[#1E2D45] bg-[#0D1424] p-4 space-y-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-200">
-              {uploadProgress < 100
-                ? `Uploading audio (${uploadProgress}%)...`
-                : 'Processing 16 kHz windows, AASIST inference, ASR & risk engine...'}
+            <span className="font-medium text-slate-100">
+              {uploadingComplete
+                ? 'Running voice authenticity, transcription, and scam analysis...'
+                : `Uploading audio recording (${uploadProgress}%)...`}
             </span>
             <span className="font-mono text-[#38BDF8]">{uploadProgress}%</span>
           </div>
+
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#111C30]">
             <div
               className={`h-full rounded-full transition-all duration-200 ${
-                uploadProgress < 100 ? 'bg-[#3B82F6]' : 'bg-[#38BDF8] animate-pulse'
+                uploadingComplete ? 'bg-[#38BDF8] animate-pulse' : 'bg-[#3B82F6]'
               }`}
               style={{ width: `${Math.max(8, uploadProgress)}%` }}
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
+            <div className="flex items-center gap-2 text-slate-300">
+              {uploadingComplete ? (
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#22C55E]" />
+              ) : (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38BDF8]" />
+              )}
+              <span>1. Secure Upload & Format Check</span>
+            </div>
+            <div className="flex items-center gap-2 text-slate-300">
+              {uploadingComplete ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38BDF8]" />
+              ) : (
+                <span className="h-2 w-2 rounded-full bg-slate-600 ml-0.5 mr-1" />
+              )}
+              <span>2. AI Authenticity, Speech & Risk Analysis</span>
+            </div>
           </div>
         </div>
       )}

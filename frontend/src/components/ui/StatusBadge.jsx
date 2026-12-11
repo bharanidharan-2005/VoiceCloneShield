@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, HelpCircle, ShieldAlert } from 'lucide-rea
 export const STATUS_STYLES = {
   likely_genuine: {
     label: 'Likely Genuine',
+    tier: 'Lower Risk',
     badge: 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/35',
     banner: 'bg-[#111C30] border-[#22C55E]/40 text-slate-100',
     bar: '#22C55E',
@@ -11,6 +12,7 @@ export const STATUS_STYLES = {
   },
   suspicious: {
     label: 'Suspicious',
+    tier: 'High Risk',
     badge: 'bg-[#EF4444]/15 text-[#F87171] border-[#EF4444]/40',
     banner: 'bg-[#111C30] border-[#EF4444]/45 text-slate-100',
     bar: '#EF4444',
@@ -18,20 +20,23 @@ export const STATUS_STYLES = {
   },
   inconclusive: {
     label: 'Inconclusive',
+    tier: 'Caution',
     badge: 'bg-[#F59E0B]/15 text-[#FBBF24] border-[#F59E0B]/40',
     banner: 'bg-[#111C30] border-[#F59E0B]/45 text-slate-100',
     bar: '#F59E0B',
     icon: HelpCircle,
   },
   bona_fide: {
-    label: 'Bona Fide',
+    label: 'Authentic Voice',
+    tier: 'Lower Risk',
     badge: 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/35',
     banner: 'bg-[#111C30] border-[#22C55E]/40 text-slate-100',
     bar: '#22C55E',
     icon: CheckCircle2,
   },
   spoof_suspicious: {
-    label: 'Spoof-Suspicious',
+    label: 'Synthetic / Spoofed',
+    tier: 'High Risk',
     badge: 'bg-[#EF4444]/15 text-[#F87171] border-[#EF4444]/40',
     banner: 'bg-[#111C30] border-[#EF4444]/45 text-slate-100',
     bar: '#EF4444',

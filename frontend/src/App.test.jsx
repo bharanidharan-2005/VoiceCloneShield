@@ -212,9 +212,9 @@ describe('VoiceClone Shield Web App (Phase 1 + Phase 2)', () => {
 
     // Unauthenticated users see login gate instead of private workspace
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/Username or Email/i)).toBeInTheDocument();
     });
-    expect(screen.queryByText('Total Audio Analyses')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total Scans')).not.toBeInTheDocument();
 
     // Switch to Create Account & verify client validation on mismatched passwords
     fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
@@ -222,38 +222,41 @@ describe('VoiceClone Shield Web App (Phase 1 + Phase 2)', () => {
     fireEvent.change(screen.getByLabelText(/Email Address/i), { target: { value: 'priya@example.com' } });
     fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'StrongPass!2026' } });
     fireEvent.change(screen.getByLabelText(/Confirm Password/i), { target: { value: 'Mismatch!2026' } });
-    fireEvent.click(screen.getByRole('button', { name: /Create Secure Account/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Create Account/i })[1]);
     expect(screen.getByText(/do not match/i)).toBeInTheDocument();
 
     // Fix confirmation and register
     fireEvent.change(screen.getByLabelText(/Confirm Password/i), { target: { value: 'StrongPass!2026' } });
-    fireEvent.click(screen.getByRole('button', { name: /Create Secure Account/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Create Account/i })[1]);
 
     await waitFor(() => {
-      expect(screen.getByText('Total Audio Analyses')).toBeInTheDocument();
+      expect(screen.getByText('Total Scans')).toBeInTheDocument();
     });
-    expect(screen.getByText('analyst_priya')).toBeInTheDocument();
+    expect(screen.getByText(/Priya \(analyst_priya\)/i)).toBeInTheDocument();
 
-    // Logout returns to auth gate
+    // Logout prompts confirmation modal before signing out
     fireEvent.click(screen.getByRole('button', { name: /Sign Out/i }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Sign Out$/i })[1]);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Sign In to Workspace/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/Username or Email/i)).toBeInTheDocument();
     });
   }, 15000);
 
-  test('renders authenticated sidebar navigation across all Phase 1 and Phase 2 sections', async () => {
+  test('renders grouped sidebar navigation and clean product terminology across all sections', async () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText('Total Audio Analyses')).toBeInTheDocument();
+      expect(screen.getByText('Total Scans')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('AASIST Checkpoint Active')).toBeInTheDocument();
-    expect(screen.getByText('Raw recordings purged by default after inference')).toBeInTheDocument();
+    expect(screen.getByText(/Welcome back, Priya/i)).toBeInTheDocument();
+    expect(screen.getByText('No voice scans recorded yet')).toBeInTheDocument();
+    expect(screen.getByText('Protection Engine Online')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Audio Scanner$/i }));
-    expect(screen.getByText('Audio Authenticity & Scam Context Scanner')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Run Forensic Analysis/i })).toBeDisabled();
+    expect(screen.getByText('Upload Recording')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Analyze Audio/i })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /^Trusted Contacts$/i }));
     await waitFor(() => {
@@ -267,18 +270,20 @@ describe('VoiceClone Shield Web App (Phase 1 + Phase 2)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Guardian Alerts$/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Phase 2 Web App Scope: Configuration Management Only/i)).toBeInTheDocument();
+      expect(screen.getByText(/Saved Preference Only — Automatic Messaging Inactive/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Business Whitelist$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Trusted Businesses$/i }));
     await waitFor(() => {
-      expect(screen.getByText('Trusted Business Whitelist')).toBeInTheDocument();
+      expect(screen.getByText(/Saved Businesses/i)).toBeInTheDocument();
     });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Model Diagnostics$/i }));
+    expect(screen.getByText('Benchmark Evaluation Status')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Settings$/i }));
-    expect(screen.getByText('Platform Settings & Account Profile')).toBeInTheDocument();
     expect(screen.getByText('Account Profile')).toBeInTheDocument();
-    expect(screen.getByText('Dark SOC (#080D19)')).toBeInTheDocument();
+    expect(screen.getByText('Dark Security Interface')).toBeInTheDocument();
   }, 15000);
 
   test('automatically refreshes expired JWT access token on 401 and redirects on expired refresh', async () => {
@@ -323,7 +328,7 @@ describe('VoiceClone Shield Web App (Phase 1 + Phase 2)', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText('Total Audio Analyses')).toBeInTheDocument();
+      expect(screen.getByText('Total Scans')).toBeInTheDocument();
     });
     expect(refreshCalls).toBe(2);
     expect(profileCalls).toBe(2);
@@ -470,7 +475,7 @@ describe('VoiceClone Shield Web App (Phase 1 + Phase 2)', () => {
 
     render(<GuardianAlertPage onNotify={vi.fn()} onNavigate={vi.fn()} />);
     await waitFor(() => {
-      expect(screen.getByText(/Phase 2 Web App Scope: Configuration Management Only/i)).toBeInTheDocument();
+      expect(screen.getByText(/Saved Preference Only — Automatic Messaging Inactive/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByLabelText(/Enable Guardian Alert Mode/i));

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, LogOut, X } from 'lucide-react';
 
 export function ConfirmationModal({
   open,
@@ -7,6 +7,8 @@ export function ConfirmationModal({
   message,
   confirmLabel = 'Confirm Delete',
   cancelLabel = 'Cancel',
+  busyLabel = 'Working...',
+  tone = 'danger',
   busy = false,
   onConfirm,
   onCancel,
@@ -32,8 +34,18 @@ export function ConfirmationModal({
       <div className="w-full max-w-md rounded-xl border border-[#1E2D45] bg-[#111C30] p-6 shadow-elevated">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/35">
-              <AlertTriangle className="h-4 w-4 text-[#EF4444]" />
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+                tone === 'primary'
+                  ? 'bg-[#3B82F6]/15 border-[#3B82F6]/35'
+                  : 'bg-[#EF4444]/15 border-[#EF4444]/35'
+              }`}
+            >
+              {tone === 'primary' ? (
+                <LogOut className="h-4 w-4 text-[#38BDF8]" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 text-[#EF4444]" />
+              )}
             </div>
             <h3 id="vcs-confirm-title" className="text-sm font-semibold text-slate-100">
               {title}
@@ -65,9 +77,13 @@ export function ConfirmationModal({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="rounded-lg bg-[#EF4444] px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-500 transition disabled:opacity-50"
+            className={`rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50 ${
+              tone === 'primary'
+                ? 'bg-[#3B82F6] hover:bg-blue-500'
+                : 'bg-[#EF4444] hover:bg-red-500'
+            }`}
           >
-            {busy ? 'Deleting...' : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>

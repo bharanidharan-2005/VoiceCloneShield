@@ -67,8 +67,8 @@ export function ReportsPage({ history, selectedAnalysisId, onNotify }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Forensic Analysis Reports"
-        description="Structured assessment reports with tamper-evident SHA-256 integrity hashes and downloadable PDF export."
+        title="Reports"
+        description="Review scan summaries, verify SHA-256 report integrity checksums, and export downloadable PDF reports."
         actions={
           items.length > 0 && (
             <select
@@ -132,9 +132,13 @@ export function ReportsPage({ history, selectedAnalysisId, onNotify }) {
                   value={`${report.analysis.audio_quality.duration_sec.toFixed(2)}s`}
                 />
                 <InfoBox
-                  label="AASIST Margin"
+                  label="Voice Score"
                   value={`${report.analysis.deepfake_assessment.aggregate_logit_margin.toFixed(3)} (${
-                    report.analysis.deepfake_assessment.verdict
+                    report.analysis.deepfake_assessment.verdict === 'bona_fide'
+                      ? 'Authentic'
+                      : report.analysis.deepfake_assessment.verdict === 'spoof_suspicious'
+                        ? 'Spoof-suspicious'
+                        : 'Inconclusive'
                   })`}
                 />
                 <InfoBox

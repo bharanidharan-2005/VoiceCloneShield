@@ -175,8 +175,8 @@ export function WhitelistPage({ onNotify }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Trusted Business Whitelist"
-        description="Manage customer-service and institutional numbers you choose to trust. User-added entries are marked as trusted by you — not independently verified by VoiceClone Shield."
+        title="Trusted Businesses"
+        description="Save official customer-service numbers you personally trust. Saved entries are marked as trusted by you for reference and do not automatically verify incoming callers or bypass voice analysis."
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
@@ -304,8 +304,8 @@ export function WhitelistPage({ onNotify }) {
         {/* List & Search */}
         <div className="lg:col-span-3">
           <DashboardCard
-            title={`Whitelisted Numbers (${filteredEntries.length})`}
-            subtitle="User-maintained list — entries carry a user-trust notice"
+            title={`Saved Businesses (${filteredEntries.length})`}
+            subtitle="Entries carry a personal-trust label and are private to your account"
             action={<Building2 className="h-4 w-4 text-[#38BDF8]" />}
           >
             {/* Search & Filters */}

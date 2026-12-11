@@ -5,7 +5,6 @@ import {
   Lock,
   Monitor,
   Server,
-  SlidersHorizontal,
   UserCheck,
 } from 'lucide-react';
 import { updateProfile } from '../api/client.js';
@@ -60,12 +59,12 @@ export function SettingsPage({ health, user, onUserUpdated, onNotify }) {
     e.preventDefault();
     if (apiKeyInput.trim()) {
       sessionStorage.setItem('vcs_api_key', apiKeyInput.trim());
-      const msg = 'API key saved in sessionStorage for subsequent requests.';
+      const msg = 'Access key saved for the current browser session.';
       setSavedNotice(msg);
       if (onNotify) onNotify(msg, 'success');
     } else {
       sessionStorage.removeItem('vcs_api_key');
-      const msg = 'API key cleared from sessionStorage.';
+      const msg = 'Access key cleared from browser session.';
       setSavedNotice(msg);
       if (onNotify) onNotify(msg, 'info');
     }
@@ -74,7 +73,7 @@ export function SettingsPage({ health, user, onUserUpdated, onNotify }) {
   const handleClearKey = () => {
     setApiKeyInput('');
     sessionStorage.removeItem('vcs_api_key');
-    const msg = 'API key cleared from sessionStorage.';
+    const msg = 'Access key cleared from browser session.';
     setSavedNotice(msg);
     if (onNotify) onNotify(msg, 'info');
   };
@@ -82,8 +81,8 @@ export function SettingsPage({ health, user, onUserUpdated, onNotify }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Platform Settings & Account Profile"
-        description="Manage your user profile, active privacy posture, retention rules, API authentication configuration, and system runtime details."
+        title="Settings"
+        description="Manage your account profile, privacy safeguards, audio retention rules, and workspace preferences."
       />
 
       {user && (
@@ -172,63 +171,56 @@ export function SettingsPage({ health, user, onUserUpdated, onNotify }) {
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Appearance */}
         <DashboardCard
-          title="Appearance"
-          subtitle="Security Operations Center visual theme"
-          action={<Monitor className="h-4 w-4 text-[#38BDF8]" />}
-        >
-          <div className="space-y-2.5 text-xs">
-            <PolicyRow label="Active Theme" value="Dark SOC (#080D19)" />
-            <PolicyRow label="Reduced Motion Support" value="System preference respected" />
-          </div>
-        </DashboardCard>
-
-        {/* Privacy */}
-        <DashboardCard
-          title="Privacy Guarantees"
-          subtitle="Enforced server-side across all analysis endpoints"
+          title="Privacy & Data Protection"
+          subtitle="Enforced automatically across every analysis"
           action={<Lock className="h-4 w-4 text-[#22C55E]" />}
         >
           <div className="space-y-2.5 text-xs">
-            <PolicyRow label="Voiceprints / Speaker Biometrics" value="Never extracted or stored" />
-            <PolicyRow label="External Cloud Audio Upload" value="Disabled (local inference only)" />
+            <PolicyRow label="Voiceprints & Speaker Identity" value="Never extracted or stored" />
+            <PolicyRow label="External Cloud Uploads" value="Disabled (Local processing only)" />
+            <PolicyRow label="Account Data Isolation" value="Private per user session" />
           </div>
         </DashboardCard>
 
-        {/* Audio Retention */}
         <DashboardCard
           title="Audio Retention Policy"
-          subtitle="Controlled by backend ALLOW_AUDIO_RETENTION and explicit consent"
+          subtitle="Controls how uploaded recordings are handled"
           action={<HardDrive className="h-4 w-4 text-[#8B5CF6]" />}
         >
           <div className="space-y-2.5 text-xs">
-            <PolicyRow label="Default Raw Audio Handling" value="Deleted immediately after scan" />
+            <PolicyRow label="Default Handling" value="Deleted immediately after scan" />
             <PolicyRow
-              label="Server Optional Retention"
+              label="Optional Consented Retention"
               value={
                 health?.privacy_status?.server_retention_allowed
-                  ? 'Allowed with explicit user consent'
+                  ? 'Available with explicit consent'
                   : 'Disabled by server policy'
               }
             />
           </div>
         </DashboardCard>
 
-        {/* Application Preferences */}
         <DashboardCard
-          title="Application Preferences & API Auth"
-          subtitle="Session-scoped credentials sent via X-API-Key when backend auth is enabled"
-          action={<SlidersHorizontal className="h-4 w-4 text-[#38BDF8]" />}
+          title="Interface & Accessibility"
+          subtitle="Display and motion preferences"
+          action={<Monitor className="h-4 w-4 text-[#38BDF8]" />}
+        >
+          <div className="space-y-2.5 text-xs">
+            <PolicyRow label="Visual Theme" value="Dark Security Interface" />
+            <PolicyRow label="Reduced Motion" value="Respects system preference" />
+          </div>
+        </DashboardCard>
+
+        <DashboardCard
+          title="Session Access Key (Optional)"
+          subtitle="For servers configured with additional header key protection"
+          action={<KeyRound className="h-4 w-4 text-[#38BDF8]" />}
         >
           <form onSubmit={handleSaveKey} className="space-y-3">
             <PolicyRow
-              label="Backend API Key Requirement"
-              value={
-                health?.privacy_status?.api_auth_enabled
-                  ? 'Required (X-API-Key)'
-                  : 'Disabled (Local Dev Mode)'
-              }
+              label="Additional Key Requirement"
+              value={health?.privacy_status?.api_auth_enabled ? 'Required' : 'Not required'}
             />
             <div className="flex flex-wrap gap-2">
               <div className="relative flex-1 min-w-[200px]">
@@ -237,7 +229,7 @@ export function SettingsPage({ health, user, onUserUpdated, onNotify }) {
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="Enter X-API-Key..."
+                  placeholder="Enter access key if required..."
                   aria-label="API Key"
                   className="w-full rounded-lg border border-[#1E2D45] bg-[#080D19] pl-9 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#3B82F6] focus:outline-none"
                 />
@@ -261,17 +253,21 @@ export function SettingsPage({ health, user, onUserUpdated, onNotify }) {
         </DashboardCard>
       </div>
 
-      {/* System Information */}
       <DashboardCard
-        title="System Information"
-        subtitle="Runtime environment reported by Django REST Framework backend"
+        title="System Status"
+        subtitle="Active service availability"
         action={<Server className="h-4 w-4 text-[#38BDF8]" />}
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-          <PolicyRow label="Application" value={health?.app_name || 'VoiceClone Shield'} />
-          <PolicyRow label="Version" value={health?.app_version || '0.1.0-phase1'} />
-          <PolicyRow label="Environment" value={health?.environment || 'development'} />
-          <PolicyRow label="Database Dialect" value={health?.database_dialect || 'unknown'} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+          <PolicyRow label="Platform" value={health?.app_name || 'VoiceClone Shield'} />
+          <PolicyRow
+            label="Protection Service"
+            value={health?.status === 'healthy' ? 'Online' : 'Unavailable'}
+          />
+          <PolicyRow
+            label="Storage Status"
+            value={health?.database_connected ? 'Connected' : 'Unavailable'}
+          />
         </div>
       </DashboardCard>
     </div>
@@ -282,7 +278,7 @@ function PolicyRow({ label, value }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2.5">
       <span className="text-slate-400">{label}</span>
-      <span className="font-mono font-semibold text-slate-100 text-right">{value}</span>
+      <span className="font-medium text-slate-100 text-right">{value}</span>
     </div>
   );
 }

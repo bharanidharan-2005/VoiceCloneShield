@@ -14,8 +14,8 @@ import { analyzeAudioWithProgress, downloadReportPdf } from '../api/client.js';
 import { AnalysisTimeline } from './audio/AnalysisTimeline.jsx';
 import { AudioPlayer } from './audio/AudioPlayer.jsx';
 import { AudioUpload } from './audio/AudioUpload.jsx';
-import { DashboardCard } from './ui/DashboardCard.jsx';
 import { CybercrimeShortcuts } from './ui/CybercrimeShortcuts.jsx';
+import { DashboardCard } from './ui/DashboardCard.jsx';
 import { PageHeader } from './ui/PageHeader.jsx';
 import { RiskIndicator } from './ui/RiskIndicator.jsx';
 import { StatusBadge } from './ui/StatusBadge.jsx';
@@ -31,10 +31,13 @@ function HighlightedTranscript({ transcript, flaggedPhrases = [] }) {
 
     const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const regex = new RegExp(`(${escaped.join('|')})`, 'gi');
-    return transcript.split(regex).filter(Boolean).map((chunk) => ({
-      text: chunk,
-      highlighted: terms.some((t) => t.toLowerCase() === chunk.toLowerCase()),
-    }));
+    return transcript
+      .split(regex)
+      .filter(Boolean)
+      .map((chunk) => ({
+        text: chunk,
+        highlighted: terms.some((t) => t.toLowerCase() === chunk.toLowerCase()),
+      }));
   }, [transcript, flaggedPhrases]);
 
   if (!transcript) return null;
@@ -94,6 +97,10 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
   const handleFilePick = (file) => {
     if (!file) return;
     setErrorMsg('');
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMsg('Selected file exceeds the 25 MB maximum upload limit.');
+      return;
+    }
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     setSelectedFile(file);
     setObjectUrl(URL.createObjectURL(file));
@@ -109,12 +116,13 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
 
   const handleAnalyze = async (e) => {
     e.preventDefault();
+    if (statusStep === 'analyzing') return;
     if (!selectedFile) {
       setErrorMsg('Please select a WAV, MP3, or OGG audio file first.');
       return;
     }
     if (retainAudio && !retentionConsent) {
-      setErrorMsg('Explicit retention consent must be checked before enabling optional audio retention.');
+      setErrorMsg('Explicit consent must be checked before saving a recording on the server.');
       return;
     }
 
@@ -154,15 +162,15 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Audio Authenticity & Scam Context Scanner"
-        description="Upload a recording for AASIST anti-spoofing inference, multilingual speech transcription, scam-intent detection, and explainable risk scoring."
+        title="Audio Scanner"
+        description="Upload a voice note or call recording to check for synthetic voice manipulation, urgent scam phrasing, and caller risk signals."
       />
 
-      {/* Upload & Analysis Options */}
+      {/* Upload & Context Configuration */}
       <form onSubmit={handleAnalyze} className="space-y-5">
         <DashboardCard
-          title="1. Audio Ingestion & Signal Configuration"
-          subtitle="Magic-byte container validation • 16 kHz mono preprocessing • Privacy-first automatic cleanup"
+          title="Upload Recording"
+          subtitle="WAV, MP3, or OGG • Up to 25 MB • Processed privately"
         >
           <div className="space-y-5">
             <AudioUpload
@@ -188,15 +196,15 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="rounded-xl border border-[#1E2D45] bg-[#0D1424] p-4 space-y-3">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Signal D: Optional Caller Context
+                  Call Context (Optional)
                 </h4>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs text-slate-300">
                   {[
-                    ['unknown_caller', 'Unknown / unverified number'],
-                    ['claims_authority', 'Claims police / bank / RBI'],
-                    ['asks_for_money_or_credentials', 'Asks for money, OTP, or PIN'],
-                    ['known_contact', 'Known contact'],
-                    ['callback_verified', 'Callback independently verified'],
+                    ['unknown_caller', 'Unknown or unsaved number'],
+                    ['claims_authority', 'Claims police, bank, or government'],
+                    ['asks_for_money_or_credentials', 'Requests money, OTP, or PIN'],
+                    ['known_contact', 'Caller appears to be a known contact'],
+                    ['callback_verified', 'Verified via independent callback'],
                   ].map(([key, label]) => (
                     <label key={key} className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -205,7 +213,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                         onChange={(e) =>
                           setCallerContext((prev) => ({ ...prev, [key]: e.target.checked }))
                         }
-                        className="rounded border-[#1E2D45] bg-[#080D19] text-[#3B82F6] focus:ring-[#3B82F6]"
+                        className="rounded border-[#1E2D45] bg-[#080D19] text-[#3B82F6]"
                       />
                       <span>{label}</span>
                     </label>
@@ -216,7 +224,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
               <div className="rounded-xl border border-[#1E2D45] bg-[#0D1424] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Speech Language & Retention Consent
+                    Language & Retention
                   </h4>
                   <select
                     value={languageHint}
@@ -225,11 +233,11 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                     aria-label="Language Hint"
                   >
                     <option value="">Auto-detect language</option>
-                    <option value="en">Indian English (en)</option>
-                    <option value="hi">Hindi / Hinglish (hi)</option>
-                    <option value="ta">Tamil / Tanglish (ta)</option>
-                    <option value="te">Telugu (te)</option>
-                    <option value="ml">Malayalam (ml)</option>
+                    <option value="en">Indian English</option>
+                    <option value="hi">Hindi / Hinglish</option>
+                    <option value="ta">Tamil / Tanglish</option>
+                    <option value="te">Telugu</option>
+                    <option value="ml">Malayalam</option>
                   </select>
                 </div>
 
@@ -237,7 +245,8 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                   rows={2}
                   value={transcriptOverride}
                   onChange={(e) => setTranscriptOverride(e.target.value)}
-                  placeholder="Optional transcript override (e.g., if offline Whisper weights aren't cached yet, paste Tanglish/Hinglish text to test scam context)..."
+                  placeholder="Optional transcript text (leave blank for automatic speech recognition)..."
+                  aria-label="Optional transcript text"
                   className="w-full rounded-lg border border-[#1E2D45] bg-[#080D19] px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#3B82F6] focus:outline-none"
                 />
 
@@ -252,7 +261,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                       }}
                       className="rounded border-[#1E2D45] bg-[#080D19] text-[#3B82F6]"
                     />
-                    <span>Request optional audio retention</span>
+                    <span>Keep recording after scan</span>
                   </label>
                   {retainAudio && (
                     <label className="flex items-center gap-2 text-[#FBBF24] cursor-pointer">
@@ -262,7 +271,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                         onChange={(e) => setRetentionConsent(e.target.checked)}
                         className="rounded border-[#F59E0B] bg-[#080D19] text-[#F59E0B]"
                       />
-                      <span>I explicitly consent to storing this clip</span>
+                      <span>I consent to retaining this audio clip</span>
                     </label>
                   )}
                 </div>
@@ -270,7 +279,10 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
             </div>
 
             {errorMsg && (
-              <div className="flex items-start gap-2.5 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3.5 text-xs text-red-200">
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3.5 text-xs text-red-200"
+              >
                 <AlertCircle className="h-4 w-4 shrink-0 text-[#EF4444] mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
@@ -278,7 +290,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-[11px] text-slate-400">
-                Scores are diagnostic indicators only — never legal proof of fraud.
+                Automated analysis provides risk indicators only — not legal proof of caller identity.
               </p>
               <button
                 type="submit"
@@ -290,25 +302,24 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                 ) : (
                   <Sparkles className="h-4 w-4" />
                 )}
-                {statusStep === 'analyzing' ? 'Analyzing Audio...' : 'Run Forensic Analysis'}
+                {statusStep === 'analyzing' ? 'Analyzing Recording...' : 'Analyze Audio'}
               </button>
             </div>
           </div>
         </DashboardCard>
       </form>
 
-      {/* Results Section */}
+      {/* Results Workspace */}
       {analysis && (
         <div className="space-y-6">
-          {/* E. Risk Summary Banner */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-50">{analysis.filename}</h3>
-                <p className="font-mono text-[11px] text-slate-400">
-                  ID: {analysis.analysis_id} • Format: {analysis.detected_format.toUpperCase()} •
-                  Latency: {analysis.processing_latency_ms.toFixed(1)} ms • Retained:{' '}
-                  {analysis.audio_retained ? 'Yes (Consented)' : 'No (Purged)'}
+                <p className="text-xs text-slate-400">
+                  {analysis.detected_format.toUpperCase()} •{' '}
+                  {analysis.audio_quality.duration_sec.toFixed(1)}s • Audio{' '}
+                  {analysis.audio_retained ? 'retained (consented)' : 'purged after scan'}
                 </p>
               </div>
               <button
@@ -330,7 +341,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
             />
           </div>
 
-          {/* 4 Independent Signal Contributions */}
+          {/* Independent Signal Breakdown */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {analysis.risk_assessment.signal_contributions.map((sig) => (
               <div
@@ -338,11 +349,9 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                 className="rounded-xl border border-[#1E2D45] bg-[#111C30] p-4 shadow-panel"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    {sig.label}
-                  </span>
+                  <span className="text-xs font-semibold text-slate-200">{sig.label}</span>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
                       sig.direction === 'risk_increasing'
                         ? 'bg-[#EF4444]/15 text-[#F87171]'
                         : sig.direction === 'reassuring'
@@ -352,7 +361,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                             : 'bg-[#17243A] text-slate-300'
                     }`}
                   >
-                    {sig.status}
+                    {sig.status.replace(/_/g, ' ')}
                   </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-slate-300">{sig.summary}</p>
@@ -360,26 +369,26 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
             ))}
           </div>
 
-          {/* A. Voice Authenticity + D. Segment Timeline & Audio Quality */}
+          {/* Voice Authenticity & Timeline + Audio Quality */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
             <DashboardCard
               className="lg:col-span-3"
-              title="A. Voice Authenticity & D. Segment Timeline"
-              subtitle={`Model: ${analysis.deepfake_assessment.model_version} • Raw logit margin (bonafide − spoof), NOT a fraud probability`}
+              title="Voice Authenticity & Segment Timeline"
+              subtitle={`Detector: ${analysis.deepfake_assessment.model_version} • Acoustic logit scores (not probabilities)`}
               action={<StatusBadge verdict={analysis.deepfake_assessment.verdict} />}
             >
               <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-center">
                   <MetricTile
-                    label="Bona Fide Logit"
+                    label="Authentic Score"
                     value={analysis.deepfake_assessment.aggregate_bonafide_logit.toFixed(3)}
                   />
                   <MetricTile
-                    label="Spoof Logit"
+                    label="Spoof Score"
                     value={analysis.deepfake_assessment.aggregate_spoof_logit.toFixed(3)}
                   />
                   <MetricTile
-                    label="Worst Segment Margin"
+                    label="Lowest Segment Margin"
                     value={analysis.deepfake_assessment.min_segment_logit_margin.toFixed(3)}
                     accent="text-[#38BDF8]"
                   />
@@ -394,22 +403,22 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
 
             <DashboardCard
               className="lg:col-span-2"
-              title="Audio Quality & Preprocessing"
-              subtitle="Signal diagnostics computed on 16 kHz mono waveform"
+              title="Audio Quality & Reliability"
+              subtitle="Acoustic condition of the uploaded recording"
               action={<FileAudio className="h-4 w-4 text-[#38BDF8]" />}
             >
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-2.5 text-xs">
                   <MetricTile
-                    label="Original Sample Rate"
+                    label="Sample Rate"
                     value={`${analysis.audio_quality.sample_rate_original} Hz`}
                   />
                   <MetricTile
-                    label="Estimated SNR"
+                    label="Signal-to-Noise"
                     value={`${analysis.audio_quality.estimated_snr_db.toFixed(1)} dB`}
                   />
                   <MetricTile
-                    label="RMS Level"
+                    label="Audio Level"
                     value={`${analysis.audio_quality.rms_dbfs.toFixed(1)} dBFS`}
                   />
                   <MetricTile
@@ -426,37 +435,29 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                   />
                 </div>
 
-                {analysis.audio_quality.quality_warnings.length > 0 && (
+                {analysis.audio_quality.quality_warnings.length > 0 ? (
                   <div className="rounded-lg border border-[#F59E0B]/35 bg-[#F59E0B]/10 p-3 text-xs text-amber-200 space-y-1">
                     {analysis.audio_quality.quality_warnings.map((w, i) => (
                       <p key={i}>• {w}</p>
                     ))}
                   </div>
+                ) : (
+                  <div className="rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 p-3 text-xs text-green-200">
+                    Audio signal quality is suitable for reliable analysis.
+                  </div>
                 )}
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Logged Preprocessing Steps
-                  </p>
-                  <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-slate-400">
-                    {analysis.preprocessing_steps.map((st, idx) => (
-                      <li key={idx}>• {st}</li>
-                    ))}
-                  </ul>
-                </div>
               </div>
             </DashboardCard>
           </div>
 
-          {/* B. Speech Recognition & C. Scam Intent */}
+          {/* Speech Transcription & Scam Context */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <DashboardCard
-              title="B. Speech Recognition"
-              subtitle={`Backend: ${analysis.speech_transcription.backend}`}
+              title="Speech Transcript"
+              subtitle={`Language: ${analysis.speech_transcription.language_name || 'Unknown'}`}
               action={
-                <span className="rounded-full border border-[#1E2D45] bg-[#0D1424] px-2.5 py-0.5 text-[11px] text-slate-300">
-                  {analysis.speech_transcription.language_name || 'Unknown'} •{' '}
-                  {analysis.speech_transcription.status} ({analysis.speech_transcription.confidence_level})
+                <span className="rounded-full border border-[#1E2D45] bg-[#0D1424] px-2.5 py-0.5 text-[11px] text-slate-300 capitalize">
+                  Confidence: {analysis.speech_transcription.confidence_level || 'unknown'}
                 </span>
               }
             >
@@ -469,7 +470,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                     />
                   ) : (
                     <span className="text-slate-500 italic">
-                      No transcript available ({analysis.speech_transcription.status}).
+                      No speech transcript available ({analysis.speech_transcription.status}).
                     </span>
                   )}
                 </div>
@@ -477,7 +478,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                 {analysis.speech_transcription.segments?.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Timestamped ASR Segments
+                      Timestamped Transcript
                     </p>
                     <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
                       {analysis.speech_transcription.segments.map((seg) => (
@@ -506,12 +507,12 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
             </DashboardCard>
 
             <DashboardCard
-              title="C. Scam Intent & Context Analysis"
+              title="Scam Intent & Urgency Indicators"
               subtitle={analysis.scam_intent.explanation}
               action={
                 <span className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-200">
                   <MessageSquareWarning className="h-3.5 w-3.5 text-[#38BDF8]" />
-                  Score: {analysis.scam_intent.intent_score.toFixed(2)}
+                  Intent Score: {analysis.scam_intent.intent_score.toFixed(2)}
                 </span>
               }
             >
@@ -521,9 +522,9 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                     {analysis.scam_intent.detected_categories.map((cat) => (
                       <span
                         key={cat}
-                        className="rounded-md border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 px-2 py-0.5 font-mono text-[11px] text-purple-200"
+                        className="rounded-md border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 px-2 py-0.5 text-[11px] capitalize text-purple-200"
                       >
-                        {cat}
+                        {cat.replace(/_/g, ' ')}
                       </span>
                     ))}
                   </div>
@@ -574,7 +575,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
             </DashboardCard>
 
             <DashboardCard
-              title="AI Detection Limitations & Report Integrity"
+              title="Detection Limitations & Report Verification"
               action={<Info className="h-4 w-4 text-[#F59E0B]" />}
             >
               <div className="space-y-3">
@@ -583,7 +584,7 @@ export function AudioScannerPage({ initialAnalysis, onAnalysisCompleted, onNotif
                 </p>
                 <div className="rounded-lg border border-[#1E2D45] bg-[#080D19] p-3">
                   <p className="text-[11px] font-semibold text-slate-300">
-                    SHA-256 Tamper-Evident Digest (integrity check only)
+                    SHA-256 Report Digest (Tamper-Evident Check)
                   </p>
                   <p className="mt-1 font-mono text-[11px] break-all text-[#38BDF8]">
                     {analysis.report_hash}

@@ -36,21 +36,39 @@ import { SafeWordPage } from './components/SafeWordPage.jsx';
 import { SettingsPage } from './components/SettingsPage.jsx';
 import { TrustedContactsPage } from './components/TrustedContactsPage.jsx';
 import { WhitelistPage } from './components/WhitelistPage.jsx';
+import { ConfirmationModal } from './components/ui/ConfirmationModal.jsx';
 import { ToastContainer } from './components/ui/Toast.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Overview', icon: Activity },
-  { id: 'scanner', label: 'Audio Scanner', icon: AudioWaveform },
-  { id: 'history', label: 'Analysis History', icon: History },
-  { id: 'reports', label: 'Reports', icon: FileText },
-  { id: 'models', label: 'Model Performance', icon: Cpu },
-  { id: 'contacts', label: 'Trusted Contacts', icon: Users },
-  { id: 'safeword', label: 'Family Safe-Word', icon: KeyRound },
-  { id: 'guardian', label: 'Guardian Alerts', icon: BellRing },
-  { id: 'whitelist', label: 'Business Whitelist', icon: Building2 },
-  { id: 'settings', label: 'Settings', icon: Settings },
+const NAV_GROUPS = [
+  {
+    section: 'Main',
+    items: [
+      { id: 'overview', label: 'Overview', icon: Activity },
+      { id: 'scanner', label: 'Audio Scanner', icon: AudioWaveform },
+      { id: 'history', label: 'Analysis History', icon: History },
+      { id: 'reports', label: 'Reports', icon: FileText },
+    ],
+  },
+  {
+    section: 'Protection',
+    items: [
+      { id: 'contacts', label: 'Trusted Contacts', icon: Users },
+      { id: 'safeword', label: 'Family Safe-Word', icon: KeyRound },
+      { id: 'guardian', label: 'Guardian Alerts', icon: BellRing },
+      { id: 'whitelist', label: 'Trusted Businesses', icon: Building2 },
+    ],
+  },
+  {
+    section: 'System',
+    items: [
+      { id: 'models', label: 'Model Diagnostics', icon: Cpu },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
+
+const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 function AuthenticatedAppShell() {
   const { user, logout, setUser } = useAuth();
@@ -67,13 +85,8 @@ function AuthenticatedAppShell() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toasts, setToasts] = useState([]);
-
-  const handleLogout = async () => {
-    setSelectedAnalysis(null);
-    setSelectedReportId('');
-    setHistory(null);
-    await logout();
-  };
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const addToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -110,6 +123,19 @@ function AuthenticatedAppShell() {
     loadDashboardData();
   }, [loadDashboardData]);
 
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      setSelectedAnalysis(null);
+      setSelectedReportId('');
+      setHistory(null);
+      await logout();
+    } finally {
+      setLoggingOut(false);
+      setConfirmLogout(false);
+    }
+  };
+
   const handleOpenAnalysis = async (analysisId) => {
     try {
       const detail = await fetchAnalysisById(analysisId);
@@ -129,11 +155,12 @@ function AuthenticatedAppShell() {
   const handleAnalysisCompleted = async (result) => {
     setSelectedAnalysis(result);
     setSelectedReportId(result.analysis_id);
-    addToast(`Analysis completed for ${result.filename}`, 'success');
+    addToast(`Scan completed for ${result.filename}`, 'success');
     await loadDashboardData();
   };
 
-  const activeNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+  const activeNav = ALL_NAV_ITEMS.find((n) => n.id === activeTab) || ALL_NAV_ITEMS[0];
+  const displayName = user?.first_name ? `${user.first_name} (${user.username})` : user?.username;
 
   return (
     <div className="min-h-screen bg-[#080D19] text-slate-100 flex">
@@ -161,9 +188,7 @@ function AuthenticatedAppShell() {
                 <p className="truncate text-sm font-bold tracking-tight text-white">
                   VoiceClone Shield
                 </p>
-                <p className="font-mono text-[10px] tracking-wider text-[#38BDF8]">
-                  PHASE 2 WEB SOC
-                </p>
+                <p className="truncate text-[11px] text-slate-400">Voice Fraud Protection</p>
               </div>
             )}
           </div>
@@ -192,32 +217,41 @@ function AuthenticatedAppShell() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Primary Navigation">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                title={sidebarCollapsed ? item.label : undefined}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setSidebarOpen(false);
-                }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 ${
-                  sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''
-                } ${
-                  active
-                    ? 'border border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#38BDF8]'
-                    : 'border border-transparent text-slate-400 hover:bg-[#17243A] hover:text-slate-100'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto p-3 space-y-5" aria-label="Primary Navigation">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.section} className="space-y-1">
+              {!sidebarCollapsed && (
+                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  {group.section}
+                </p>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={sidebarCollapsed ? item.label : undefined}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setSidebarOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                      sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''
+                    } ${
+                      active
+                        ? 'border border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#38BDF8]'
+                        : 'border border-transparent text-slate-400 hover:bg-[#17243A] hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className={sidebarCollapsed ? 'lg:hidden' : 'truncate'}>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="shrink-0 border-t border-[#1E2D45] p-3.5 text-[11px] text-slate-400">
@@ -232,13 +266,15 @@ function AuthenticatedAppShell() {
               }`}
             />
             <span className={sidebarCollapsed ? 'lg:hidden' : ''}>
-              API: {health ? health.status.toUpperCase() : loading ? 'CONNECTING...' : 'OFFLINE'}
+              {health?.status === 'healthy'
+                ? 'Protection Engine Online'
+                : loading
+                  ? 'Connecting...'
+                  : 'Engine Unavailable'}
             </span>
           </div>
           {!sidebarCollapsed && (
-            <p className="mt-1 text-[10px] text-slate-500">
-              Phase 2 Multi-User • Privacy-first
-            </p>
+            <p className="mt-1 text-[10px] text-slate-500">Local processing • Auto-cleanup</p>
           )}
         </div>
       </aside>
@@ -268,37 +304,26 @@ function AuthenticatedAppShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 text-xs shrink-0">
-            {health?.demo_mode_active && (
-              <span className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1 font-semibold text-[#FBBF24]">
-                DEMO MODE
-              </span>
-            )}
-            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-[#1E2D45] bg-[#111C30] px-3 py-1 font-mono text-[11px] text-slate-300">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  health?.aasist_checkpoint_loaded ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'
-                }`}
-              />
-              {health?.aasist_checkpoint_loaded ? 'AASIST Ready' : 'AASIST Offline'}
-            </span>
+          <div className="flex items-center gap-2 text-xs shrink-0">
             <button
               type="button"
               onClick={loadDashboardData}
               disabled={loading}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D45] bg-[#111C30] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#17243A] hover:text-white transition disabled:opacity-50"
-              title="Refresh Telemetry"
+              title="Refresh"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
-            <div className="hidden sm:flex items-center gap-2 rounded-lg border border-[#1E2D45] bg-[#111C30] px-2.5 py-1 text-[11px] text-slate-300">
+
+            <div className="hidden md:flex items-center gap-2 rounded-lg border border-[#1E2D45] bg-[#111C30] px-3 py-1.5 text-[11px] text-slate-200">
               <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" />
-              <span className="font-medium text-slate-100">{user?.username}</span>
+              <span className="font-medium truncate max-w-[140px]">{displayName}</span>
             </div>
+
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => setConfirmLogout(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D45] bg-[#111C30] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-[#EF4444]/40 hover:bg-[#EF4444]/10 hover:text-red-200 transition"
               title="Sign Out"
             >
@@ -311,6 +336,7 @@ function AuthenticatedAppShell() {
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
           {activeTab === 'overview' && (
             <OverviewPage
+              user={user}
               health={health}
               history={history}
               loading={loading}
@@ -365,6 +391,18 @@ function AuthenticatedAppShell() {
         </main>
       </div>
 
+      <ConfirmationModal
+        open={confirmLogout}
+        title="Sign Out"
+        message={`Sign out of your VoiceClone Shield session (${user?.username})? Any unsaved form changes will be lost.`}
+        confirmLabel="Sign Out"
+        busyLabel="Signing Out..."
+        tone="primary"
+        busy={loggingOut}
+        onConfirm={handleConfirmLogout}
+        onCancel={() => !loggingOut && setConfirmLogout(false)}
+      />
+
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
@@ -380,7 +418,7 @@ function AppRouter() {
           <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3B82F6]/40 bg-[#3B82F6]/15">
             <Shield className="h-5 w-5 animate-pulse text-[#38BDF8]" />
           </div>
-          <p className="text-xs font-medium text-slate-300">Verifying VoiceClone Shield session...</p>
+          <p className="text-xs font-medium text-slate-300">Loading your VoiceClone Shield workspace...</p>
         </div>
       </div>
     );

@@ -31,6 +31,7 @@ export function HistoryPage({
   const [searchQuery, setSearchQuery] = useState('');
   const [assessmentFilter, setAssessmentFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
   const [page, setPage] = useState(1);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -49,7 +50,7 @@ export function HistoryPage({
             ? 30 * 24 * 60 * 60 * 1000
             : null;
 
-    return raw.filter((item) => {
+    const filtered = raw.filter((item) => {
       if (assessmentFilter && item.overall_assessment !== assessmentFilter) return false;
       if (q) {
         const matchName = item.filename.toLowerCase().includes(q);
@@ -62,7 +63,14 @@ export function HistoryPage({
       }
       return true;
     });
-  }, [history, searchQuery, assessmentFilter, dateFilter]);
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'oldest') return new Date(a.created_at) - new Date(b.created_at);
+      if (sortBy === 'duration_desc') return (b.duration_sec || 0) - (a.duration_sec || 0);
+      if (sortBy === 'filename_asc') return a.filename.localeCompare(b.filename);
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+  }, [history, searchQuery, assessmentFilter, dateFilter, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -110,7 +118,7 @@ export function HistoryPage({
     },
     {
       key: 'id',
-      header: 'Analysis ID',
+      header: 'Reference ID',
       render: (item) => (
         <span className="font-mono text-[11px] text-slate-300" title={item.analysis_id}>
           {item.analysis_id.slice(0, 8)}…
@@ -124,11 +132,17 @@ export function HistoryPage({
     },
     {
       key: 'aasist',
-      header: 'AASIST Score',
+      header: 'Voice Score',
       render: (item) => (
         <div>
           <p className="font-mono text-slate-200">{item.aggregate_logit_margin.toFixed(3)}</p>
-          <p className="text-[11px] text-slate-400">{item.deepfake_verdict}</p>
+          <p className="text-[11px] text-slate-400">
+            {item.deepfake_verdict === 'bona_fide'
+              ? 'Authentic'
+              : item.deepfake_verdict === 'spoof_suspicious'
+                ? 'Spoof-suspicious'
+                : 'Inconclusive'}
+          </p>
         </div>
       ),
     },
@@ -194,7 +208,7 @@ export function HistoryPage({
     <div className="space-y-6">
       <PageHeader
         title="Analysis History"
-        description="Searchable metadata archive. Raw recordings are deleted by default unless explicit retention consent was recorded."
+        description="Search, filter, and review your recorded audio scans. Original recordings are removed after scanning unless explicitly retained."
       />
 
       <DashboardCard>
@@ -245,6 +259,21 @@ export function HistoryPage({
                 <option value="24h">Last 24 Hours</option>
                 <option value="7d">Last 7 Days</option>
                 <option value="30d">Last 30 Days</option>
+              </select>
+
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-lg border border-[#1E2D45] bg-[#0D1424] px-3 py-2 text-xs text-slate-200 focus:border-[#3B82F6] focus:outline-none"
+                aria-label="Sort analyses"
+              >
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+                <option value="duration_desc">Longest Duration</option>
+                <option value="filename_asc">Filename (A–Z)</option>
               </select>
             </div>
           </div>

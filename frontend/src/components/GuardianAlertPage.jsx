@@ -10,9 +10,9 @@ import { ErrorState, LoadingSkeleton } from './ui/FeedbackStates.jsx';
 import { PageHeader } from './ui/PageHeader.jsx';
 
 const METHODS = [
-  { value: 'push_notification', label: 'Push Notification (Future Companion App)' },
-  { value: 'user_confirmed_sms', label: 'User-Confirmed SMS Intent' },
-  { value: 'email_alert', label: 'Email Alert (When Configured)' },
+  { value: 'push_notification', label: 'Push Notification (Account Alert Preference)' },
+  { value: 'user_confirmed_sms', label: 'User-Confirmed SMS Alert' },
+  { value: 'email_alert', label: 'Email Alert' },
 ];
 
 const THRESHOLDS = [
@@ -27,7 +27,6 @@ export function GuardianAlertPage({ onNotify, onNavigate }) {
   const [notificationMethod, setNotificationMethod] = useState('push_notification');
   const [alertThreshold, setAlertThreshold] = useState('high_confidence_suspicious');
   const [explicitConsent, setExplicitConsent] = useState(false);
-  const [phaseNotice, setPhaseNotice] = useState('');
   const [contactDetail, setContactDetail] = useState(null);
 
   const [loading, setLoading] = useState(true);
@@ -46,7 +45,6 @@ export function GuardianAlertPage({ onNotify, onNavigate }) {
       setNotificationMethod(g.notification_method || 'push_notification');
       setAlertThreshold(g.alert_threshold || 'high_confidence_suspicious');
       setExplicitConsent(Boolean(g.explicit_consent));
-      setPhaseNotice(g.phase_notice || '');
       setContactDetail(g.guardian_contact_detail || null);
     } catch (err) {
       setError(err.message || 'Failed to load guardian alert configuration.');
@@ -82,7 +80,6 @@ export function GuardianAlertPage({ onNotify, onNavigate }) {
         explicit_consent: explicitConsent,
       });
       setContactDetail(updated.guardian_contact_detail || null);
-      setPhaseNotice(updated.phase_notice || '');
       if (onNotify) onNotify('Guardian alert preferences saved.', 'success');
     } catch (err) {
       setFormError(err.message || 'Failed to update guardian alert settings.');
@@ -94,20 +91,21 @@ export function GuardianAlertPage({ onNotify, onNavigate }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Guardian Alert Settings"
-        description="Configure senior-citizen and family guardian preferences for future companion alerts. Alerts send metadata only — never call audio or transcripts."
+        title="Guardian Alerts"
+        description="Configure trusted family guardian alert preferences. Alerts share risk notifications only — never call audio or conversation transcripts."
       />
 
-      {/* Explicit Phase 2 Scope Notice */}
+      {/* Operational Scope Notice */}
       <div className="flex items-start gap-3 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-4 text-xs text-amber-100">
         <ShieldAlert className="h-4 w-4 shrink-0 text-[#F59E0B] mt-0.5" />
         <div className="space-y-1 leading-relaxed">
           <p className="font-semibold text-[#FBBF24]">
-            Phase 2 Web App Scope: Configuration Management Only
+            Saved Preference Only — Automatic Messaging Inactive
           </p>
           <p className="text-amber-200/90">
-            {phaseNotice ||
-              'Configuration only in Phase 2 Web App. No automatic live-call alerts or automated SMS messages are sent in this phase.'}
+            Guardian alert settings are stored securely with your account preferences, and no
+            automatic live-call monitoring or automated SMS dispatches are triggered from the web
+            application.
           </p>
         </div>
       </div>
