@@ -1,0 +1,261 @@
+package com.voxaegis.app
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.test.core.app.ApplicationProvider
+import com.voxaegis.app.core.model.RiskLevel
+import com.voxaegis.app.core.model.SupportedAudioFormat
+import com.voxaegis.app.core.security.KeystoreCryptoManager
+import com.voxaegis.app.data.ai.AasistVoiceSpoofDetector
+import com.voxaegis.app.data.ai.LocalRiskInterpreter
+import com.voxaegis.app.data.audio.AasistAudioPreprocessor
+import com.voxaegis.app.data.audio.DefaultAnalysisOrchestrator
+import com.voxaegis.app.data.audio.DefaultAudioQualityAnalyzer
+import com.voxaegis.app.data.datastore.VoxAegisPreferencesDataStore
+import com.voxaegis.app.data.local.VoxAegisDatabase
+import com.voxaegis.app.data.remote.BackendSyncClient
+import com.voxaegis.app.domain.audio.AudioDecoder
+import com.voxaegis.app.domain.audio.AudioInspector
+import com.voxaegis.app.domain.audio.ModelInferenceEngine
+import com.voxaegis.app.domain.model.AnalysisRecord
+import com.voxaegis.app.domain.model.AudioInspectionMetadata
+import com.voxaegis.app.domain.model.DecodedPcmAudio
+import com.voxaegis.app.domain.model.ModelDescriptor
+import com.voxaegis.app.domain.repository.AnalysisRecordRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.math.PI
+import kotlin.math.sin
+
+@RunWith(RobolectricTestRunner::class)
+class VoxAegisMigrationAndOrchestratorTest {
+
+    @Test
+    fun roomMigration1To2_preservesLegacyAnalysisRecords() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_test_v1_v2.db"
+        context.deleteDatabase(dbName)
+
+        // 1. Create authentic v1 schema and insert a v1 row
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `analysis_records` (
+                            `id` TEXT NOT NULL,
+                            `fileName` TEXT NOT NULL,
+                            `audioFormat` TEXT NOT NULL,
+                            `fileSizeBytes` INTEGER NOT NULL,
+                            `durationSeconds` REAL,
+                            `riskLevel` TEXT NOT NULL,
+                            `summary` TEXT NOT NULL,
+                            `statusNote` TEXT NOT NULL,
+                            `analyzedAtEpochMs` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `user_profile` (
+                            `id` INTEGER NOT NULL,
+                            `displayName` TEXT NOT NULL,
+                            `email` TEXT NOT NULL,
+                            `emergencyRoleLabel` TEXT NOT NULL,
+                            `encryptedVaultMarker` TEXT NOT NULL,
+                            `updatedAtEpochMs` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `trusted_contacts` (
+                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            `name` TEXT NOT NULL,
+                            `phoneNumber` TEXT NOT NULL,
+                            `relationship` TEXT NOT NULL,
+                            `isPrimary` INTEGER NOT NULL,
+                            `isGuardian` INTEGER NOT NULL,
+                            `createdAtEpochMs` INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `app_settings` (
+                            `id` INTEGER NOT NULL,
+                            `onboardingCompleted` INTEGER NOT NULL,
+                            `notificationsEnabled` INTEGER NOT NULL,
+                            `localProcessingOnly` INTEGER NOT NULL,
+                            `autoCleanupAudio` INTEGER NOT NULL,
+                            `liveCallAlertsEnabled` INTEGER NOT NULL,
+                            `updatedAtEpochMs` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        INSERT INTO analysis_records VALUES (
+                            'legacy-1', 'old_voice.wav', 'WAV', 64000, 3.5,
+                            'INCONCLUSIVE', 'Legacy Phase 1 entry', 'Validated', 1700000000000
+                        )
+                        """.trimIndent()
+                    )
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+
+        FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
+            helper.writableDatabase.close()
+        }
+
+        // 2. Reopen using Room v2 with MIGRATION_1_2 and verify preservation
+        val roomDb = Room.databaseBuilder(context, VoxAegisDatabase::class.java, dbName)
+            .addMigrations(VoxAegisDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+
+        val migrated = roomDb.analysisRecordDao().getById("legacy-1")
+        assertNotNull(migrated)
+        assertEquals("old_voice.wav", migrated?.fileName)
+        assertEquals("Unknown", migrated?.codecName)
+        assertEquals("COMPLETED", migrated?.analysisStatus)
+        roomDb.close()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun orchestrator_persistsResultAndEnforcesCloudConsent() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val inspector = object : AudioInspector {
+            override suspend fun inspectUri(uriString: String) = AudioInspectionMetadata(
+                uriString = uriString,
+                fileName = "voicenote.wav",
+                sizeBytes = 131_000L,
+                detectedFormat = SupportedAudioFormat.WAV,
+                declaredMimeType = "audio/wav",
+                codecName = "PCM (16-bit)",
+                durationSeconds = 4.1f,
+                sampleRateHz = 16_000,
+                channels = 1,
+                bitDepth = 16,
+                isReadable = true,
+                isValid = true,
+                validationMessage = "Valid"
+            )
+        }
+        val samples = FloatArray(16_000 * 4 + 1_600) { i ->
+            val env = if ((i / 8_000) % 2 == 0) 0.4f else 0.02f
+            (sin(2.0 * PI * 300.0 * i / 16_000.0) * env).toFloat()
+        }
+        val decoder = object : AudioDecoder {
+            override suspend fun decodeUri(uriString: String, inspection: AudioInspectionMetadata) = DecodedPcmAudio(
+                interleavedSamples = samples,
+                sampleRateHz = 16_000,
+                channels = 1,
+                bitDepth = 16,
+                codecName = "PCM (16-bit)",
+                durationSeconds = 4.1f
+            )
+        }
+        val engine = object : ModelInferenceEngine {
+            override val descriptor = ModelDescriptor(
+                id = "aasist-onnx-v1",
+                name = "AASIST",
+                version = "aasist-asvspoof2019-la-v1",
+                architecture = "AASIST",
+                expectedSampleRate = 16_000,
+                expectedWindowSamples = 64_600,
+                expectedHopSamples = 16_000,
+                isBundledAssetReady = true,
+                runtimeName = "ONNX",
+                fileSizeBytes = 1_586_664L
+            )
+            override suspend fun isReady(): Boolean = true
+            override suspend fun runWindowInference(windowSamples64600: FloatArray): Pair<Float, Float> {
+                return -2.2f to 2.6f // bonafide margin = +4.8
+            }
+        }
+        val store = mutableMapOf<String, AnalysisRecord>()
+        val repo = object : AnalysisRecordRepository {
+            private val flow = MutableStateFlow<List<AnalysisRecord>>(emptyList())
+            override fun observeAllRecords(): Flow<List<AnalysisRecord>> = flow
+            override fun observeRecordsByRisk(riskLevel: RiskLevel?): Flow<List<AnalysisRecord>> = flow
+            override suspend fun getRecordById(id: String): AnalysisRecord? = store[id]
+            override suspend fun saveRecord(record: AnalysisRecord) {
+                store[record.id] = record
+                flow.value = store.values.toList()
+            }
+            override suspend fun deleteRecord(id: String) { store.remove(id) }
+            override suspend fun clearAll() { store.clear() }
+        }
+
+        val dataStore = VoxAegisPreferencesDataStore(context, KeystoreCryptoManager())
+        val syncClient = BackendSyncClient(context, dataStore)
+        val orchestrator = DefaultAnalysisOrchestrator(
+            audioInspector = inspector,
+            audioDecoder = decoder,
+            audioPreprocessor = AasistAudioPreprocessor(DefaultAudioQualityAnalyzer()),
+            voiceSpoofDetector = AasistVoiceSpoofDetector(engine),
+            riskInterpreter = LocalRiskInterpreter(),
+            analysisRepository = repo,
+            backendSyncClient = syncClient
+        )
+
+        val meta = orchestrator.inspectSelectedAudio("content://test/voicenote.wav")
+        val localResult = orchestrator.runLocalAnalysis(meta)
+        assertTrue(localResult.isSuccess)
+        val saved = localResult.getOrNull()!!
+        assertEquals(RiskLevel.LOW_RISK, saved.riskLevel)
+        assertEquals(1, store.size)
+        assertNotNull(repo.getRecordById(saved.id))
+
+        // Verify unconsented backend sync is blocked deterministically
+        val unconsented = orchestrator.syncWithBackendWithConsent(meta, userConfirmedConsent = false)
+        assertTrue(unconsented.isFailure)
+        assertTrue(unconsented.exceptionOrNull() is SecurityException)
+
+        // Verify HTTPS check blocks remote insecure URLs and MockWebServer accepts loopback
+        assertTrue(syncClient.validateEndpointUrl("http://remote-server.com").isFailure)
+        assertTrue(syncClient.validateEndpointUrl("https://shield.example.com").isSuccess)
+
+        val mockServer = MockWebServer()
+        mockServer.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody("""{"detail":"Invalid username/email or password."}""")
+        )
+        mockServer.start()
+        try {
+            val loginFail = syncClient.loginAndSaveCredentials(
+                mockServer.url("/").toString(),
+                "user",
+                "wrongpass",
+                ""
+            )
+            assertTrue(loginFail.isFailure)
+            assertTrue(loginFail.exceptionOrNull()?.message?.contains("401") == true)
+        } finally {
+            mockServer.shutdown()
+        }
+    }
+}

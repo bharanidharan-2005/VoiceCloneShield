@@ -83,7 +83,7 @@ fun DashboardScreen(
         // Real Protection Status
         ProtectionStatusBanner(
             status = data.protectionStatus,
-            subtitle = "Local Room vault & Keystore protection active. On-device AI voice inference will activate in Phase 2."
+            subtitle = "Local Room vault, Keystore security, and offline AASIST ONNX engine ready."
         )
 
         // Shortcuts Grid
@@ -95,7 +95,7 @@ fun DashboardScreen(
 
         QuickShortcutCard(
             title = "Scan Audio File",
-            subtitle = "Select a WAV, MP3, OGG, or M4A recording for inspection preparation.",
+            subtitle = "Decode WAV, MP3, M4A, AAC, FLAC, or OGG and run local AASIST detection.",
             icon = Icons.Rounded.AudioFile,
             accent = ElectricBlue,
             onClick = onOpenScanner

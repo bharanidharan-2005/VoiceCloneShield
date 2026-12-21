@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -41,6 +42,8 @@ import com.voxaegis.app.presentation.components.LoadingStateView
 import com.voxaegis.app.presentation.components.SecurityCard
 import com.voxaegis.app.presentation.components.StatusIndicatorChip
 import com.voxaegis.app.presentation.components.StatusTone
+import com.voxaegis.app.presentation.components.StructuredAnalysisReportView
+import com.voxaegis.app.presentation.components.VoxAegisConfirmationDialog
 import com.voxaegis.app.presentation.theme.ElectricBlue
 import com.voxaegis.app.presentation.theme.ElevatedSurface
 import com.voxaegis.app.presentation.theme.TextPrimary
@@ -58,7 +61,17 @@ fun AudioScannerScreen(
     val pickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        viewModel.onFilePicked(context, uri)
+        viewModel.onFilePicked(uri)
+    }
+
+    if (state.showCloudConsentDialog && state.inspection != null) {
+        VoxAegisConfirmationDialog(
+            title = "Explicit Consent for Cloud Upload",
+            message = "You are about to upload \"${state.inspection!!.fileName}\" to your configured Django backend server for secondary AASIST + ASR + scam-intent analysis. VoxAegis never uploads audio silently.",
+            confirmLabel = "Consent & Upload",
+            onConfirm = viewModel::confirmAndRunBackendSync,
+            onDismiss = viewModel::dismissCloudUploadConsent
+        )
     }
 
     Column(
@@ -68,11 +81,32 @@ fun AudioScannerScreen(
             .padding(VoxAegisSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(VoxAegisSpacing.lg)
     ) {
-        Text(
-            text = "Select an audio recording or voice note from your device storage. File selection and container validation are active; on-device AI authenticity detection will be wired in Phase 2.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary
-        )
+        // Offline Model Status Header
+        SecurityCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = state.modelDescriptor?.name ?: "On-Device AASIST Engine",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "16 kHz mono PCM • 4.04s AASIST windows • Offline CPU inference",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+                val modelReady = state.modelDescriptor?.isBundledAssetReady == true
+                StatusIndicatorChip(
+                    label = if (modelReady) "ONNX Ready" else "Asset Missing",
+                    tone = if (modelReady) StatusTone.SUCCESS else StatusTone.WARNING
+                )
+            }
+        }
 
         if (!state.errorMessage.isNullOrBlank()) {
             ErrorBanner(message = state.errorMessage!!, onDismiss = viewModel::dismissError)
@@ -93,7 +127,7 @@ fun AudioScannerScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Supported formats (Max 25 MB):",
+                text = "Supported containers (Max 25 MB; bounded to 180 s decoding):",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -109,47 +143,73 @@ fun AudioScannerScreen(
             Spacer(modifier = Modifier.height(14.dp))
             Button(
                 onClick = { pickerLauncher.launch(arrayOf("audio/*")) },
+                enabled = state.phaseState !is ScannerPhaseState.Analyzing,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (state.selection == null) "Choose Audio File" else "Replace Audio File")
+                Text(if (state.inspection == null) "Choose Audio File" else "Replace Audio File")
             }
         }
 
-        val selection = state.selection
-        if (selection == null) {
+        when (val phase = state.phaseState) {
+            ScannerPhaseState.Inspecting -> LoadingStateView("Inspecting container headers and metadata...")
+            is ScannerPhaseState.Analyzing -> {
+                SecurityCard(highlighted = true) {
+                    Text(
+                        text = phase.stage.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ElectricBlue
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = ElectricBlue,
+                        trackColor = ElevatedSurface
+                    )
+                }
+            }
+            else -> Unit
+        }
+
+        val inspection = state.inspection
+        if (inspection == null) {
             EmptyStateView(
                 icon = Icons.Rounded.AudioFile,
                 title = "No audio file selected",
-                message = "Choose a WAV, MP3, OGG, or M4A file above to inspect metadata and prepare an analysis job."
+                message = "Choose a WAV, MP3, M4A, AAC, FLAC, or OGG file above to inspect metadata and run on-device AASIST detection."
             )
         } else {
             SecurityCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Selected File Details",
+                        text = "Inspected Audio Metadata",
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f)
                     )
                     StatusIndicatorChip(
-                        label = if (selection.isValid) "Validated" else "Invalid",
-                        tone = if (selection.isValid) StatusTone.SUCCESS else StatusTone.DANGER
+                        label = if (inspection.isValid) "Validated" else "Invalid",
+                        tone = if (inspection.isValid) StatusTone.SUCCESS else StatusTone.DANGER
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                MetaRow("File Name", selection.fileName)
-                MetaRow("File Size", Formatter.formatShortFileSize(context, selection.sizeBytes))
-                MetaRow("Detected Format", selection.format?.label ?: "Unsupported")
-                MetaRow("MIME Type", selection.mimeType ?: "Unknown")
-                Spacer(modifier = Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { state.validationProgress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = ElectricBlue,
-                    trackColor = ElevatedSurface
+                MetaRow("Filename", inspection.fileName)
+                MetaRow("Size", Formatter.formatShortFileSize(context, inspection.sizeBytes))
+                MetaRow("Format / Codec", "${inspection.detectedFormat?.label ?: "Unsupported"} • ${inspection.codecName}")
+                MetaRow(
+                    "Duration",
+                    inspection.durationSeconds?.let { "${"%.2f".format(it)} s" } ?: "Not reported"
+                )
+                MetaRow(
+                    "Sample Rate / Channels",
+                    "${inspection.sampleRateHz?.let { "$it Hz" } ?: "Auto"} • ${inspection.channels ?: "?"} ch"
+                )
+                MetaRow(
+                    "Bit Depth",
+                    inspection.bitDepth?.let { "$it-bit" } ?: "Compressed / Auto"
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
@@ -158,47 +218,37 @@ fun AudioScannerScreen(
                 ) {
                     OutlinedButton(
                         onClick = viewModel::clearSelection,
+                        enabled = state.phaseState !is ScannerPhaseState.Analyzing,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                         Text(" Clear")
                     }
                     Button(
-                        onClick = viewModel::initiateScanFoundationCheck,
-                        enabled = selection.isValid && state.phaseState != ScannerPhaseState.Preparing,
+                        onClick = viewModel::startLocalAnalysis,
+                        enabled = inspection.isValid && state.phaseState !is ScannerPhaseState.Analyzing,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.GraphicEq, contentDescription = null)
-                        Text(" Prepare Scan")
+                        Text(" Analyze On-Device")
+                    }
+                }
+                if (state.backendConfigured && inspection.isValid) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = viewModel::requestCloudUploadConsent,
+                        enabled = state.phaseState !is ScannerPhaseState.Analyzing,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.CloudUpload, contentDescription = null)
+                        Text(" Upload to Configured Backend (Consent Required)")
                     }
                 }
             }
 
-            when (state.phaseState) {
-                ScannerPhaseState.Idle -> Unit
-                ScannerPhaseState.Preparing -> LoadingStateView("Validating audio stream metadata...")
-                ScannerPhaseState.ModelIntegrationPendingPhase2 -> {
-                    SecurityCard(highlighted = true) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Ready for Phase 2 AI Analysis",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ElectricBlue
-                            )
-                            StatusIndicatorChip(label = "Foundation Active", tone = StatusTone.INFO)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Audio file validation succeeded locally. VoxAegis does not fabricate deepfake probabilities or fake verdicts in Phase 1. Phase 2 connects this pipeline to on-device acoustic anti-spoofing and scam-intent detection.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
-                }
+            val completed = state.phaseState as? ScannerPhaseState.Completed
+            if (completed != null) {
+                StructuredAnalysisReportView(record = completed.record)
             }
         }
     }

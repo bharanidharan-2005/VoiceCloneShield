@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -258,6 +260,86 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Local Data & Keystore Info + Clear Data
+        SecurityCard {
+            SectionHeader(Icons.Rounded.CloudSync, "Optional Backend Sync (Explicit Consent)")
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "VoxAegis scans audio offline on-device by default. Optionally link an HTTPS Django server to allow consent-confirmed secondary uploads.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            var backendUrl by remember(state.backendSync.baseUrl) { mutableStateOf(state.backendSync.baseUrl) }
+            var backendUser by remember(state.backendSync.username) { mutableStateOf(state.backendSync.username) }
+            var backendPass by remember { mutableStateOf("") }
+            var backendApiKey by remember { mutableStateOf("") }
+            OutlinedTextField(
+                value = backendUrl,
+                onValueChange = { backendUrl = it },
+                label = { Text("HTTPS Backend URL (e.g. https://shield.example.com)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = backendUser,
+                onValueChange = { backendUser = it },
+                label = { Text("Account Username or Email") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = backendPass,
+                onValueChange = { backendPass = it },
+                label = { Text("Account Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = backendApiKey,
+                onValueChange = { backendApiKey = it },
+                label = { Text("Optional X-API-Key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = {
+                        viewModel.connectBackendSession(backendUrl, backendUser, backendPass, backendApiKey)
+                        backendPass = ""
+                    },
+                    enabled = !state.isConnectingBackend,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (state.isConnectingBackend) "Connecting..." else "Sign In")
+                }
+                if (state.backendSync.hasAuthToken) {
+                    OutlinedButton(
+                        onClick = viewModel::disconnectBackendSession,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Disconnect")
+                    }
+                }
+            }
+            if (state.backendSync.hasAuthToken) {
+                Spacer(modifier = Modifier.height(8.dp))
+                StatusIndicatorChip(
+                    label = "Connected as ${state.backendSync.username}",
+                    tone = StatusTone.SUCCESS
+                )
             }
         }
 

@@ -2,6 +2,14 @@ package com.voxaegis.app.di
 
 import android.content.Context
 import androidx.room.Room
+import com.voxaegis.app.data.ai.AasistVoiceSpoofDetector
+import com.voxaegis.app.data.ai.LocalModelRepository
+import com.voxaegis.app.data.ai.OnnxAasistInferenceEngine
+import com.voxaegis.app.data.audio.AasistAudioPreprocessor
+import com.voxaegis.app.data.audio.AndroidAudioInspector
+import com.voxaegis.app.data.audio.DefaultAnalysisOrchestrator
+import com.voxaegis.app.data.audio.DefaultAudioQualityAnalyzer
+import com.voxaegis.app.data.audio.HybridAudioDecoder
 import com.voxaegis.app.data.local.VoxAegisDatabase
 import com.voxaegis.app.data.local.dao.AnalysisRecordDao
 import com.voxaegis.app.data.local.dao.AppSettingsDao
@@ -11,6 +19,14 @@ import com.voxaegis.app.data.repository.AnalysisRecordRepositoryImpl
 import com.voxaegis.app.data.repository.AppSettingsRepositoryImpl
 import com.voxaegis.app.data.repository.TrustedContactRepositoryImpl
 import com.voxaegis.app.data.repository.UserProfileRepositoryImpl
+import com.voxaegis.app.domain.audio.AnalysisOrchestrator
+import com.voxaegis.app.domain.audio.AudioDecoder
+import com.voxaegis.app.domain.audio.AudioInspector
+import com.voxaegis.app.domain.audio.AudioPreprocessor
+import com.voxaegis.app.domain.audio.AudioQualityAnalyzer
+import com.voxaegis.app.domain.audio.ModelInferenceEngine
+import com.voxaegis.app.domain.audio.ModelRepository
+import com.voxaegis.app.domain.audio.VoiceSpoofDetector
 import com.voxaegis.app.domain.repository.AnalysisRecordRepository
 import com.voxaegis.app.domain.repository.AppSettingsRepository
 import com.voxaegis.app.domain.repository.TrustedContactRepository
@@ -36,7 +52,9 @@ object DatabaseModule {
             context,
             VoxAegisDatabase::class.java,
             "voxaegis_local.db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(VoxAegisDatabase.MIGRATION_1_2)
+            .build()
     }
 
     @Provides
@@ -71,4 +89,41 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindAppSettingsRepository(impl: AppSettingsRepositoryImpl): AppSettingsRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AudioAiModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindAudioInspector(impl: AndroidAudioInspector): AudioInspector
+
+    @Binds
+    @Singleton
+    abstract fun bindAudioDecoder(impl: HybridAudioDecoder): AudioDecoder
+
+    @Binds
+    @Singleton
+    abstract fun bindAudioQualityAnalyzer(impl: DefaultAudioQualityAnalyzer): AudioQualityAnalyzer
+
+    @Binds
+    @Singleton
+    abstract fun bindAudioPreprocessor(impl: AasistAudioPreprocessor): AudioPreprocessor
+
+    @Binds
+    @Singleton
+    abstract fun bindModelInferenceEngine(impl: OnnxAasistInferenceEngine): ModelInferenceEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindVoiceSpoofDetector(impl: AasistVoiceSpoofDetector): VoiceSpoofDetector
+
+    @Binds
+    @Singleton
+    abstract fun bindModelRepository(impl: LocalModelRepository): ModelRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAnalysisOrchestrator(impl: DefaultAnalysisOrchestrator): AnalysisOrchestrator
 }

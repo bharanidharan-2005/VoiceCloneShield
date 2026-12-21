@@ -141,6 +141,10 @@ class AnalysisRecordRepositoryImpl @Inject constructor(
         return dao.getById(id)?.toDomain()
     }
 
+    override suspend fun saveRecord(record: AnalysisRecord) {
+        dao.insert(record.toEntity())
+    }
+
     override suspend fun deleteRecord(id: String) {
         dao.deleteById(id)
     }
@@ -294,5 +298,57 @@ private fun AnalysisRecordEntity.toDomain() = AnalysisRecord(
     riskLevel = riskLevel,
     summary = summary,
     statusNote = statusNote,
-    analyzedAtEpochMs = analyzedAtEpochMs
+    analyzedAtEpochMs = analyzedAtEpochMs,
+    sampleRateHz = sampleRateHz,
+    channels = channels,
+    bitDepth = bitDepth,
+    codecName = codecName,
+    modelId = modelId,
+    modelVersion = modelVersion,
+    aggregateLogitMargin = aggregateLogitMargin,
+    minSegmentLogitMargin = minSegmentLogitMargin,
+    bonafideLogit = bonafideLogit,
+    spoofLogit = spoofLogit,
+    audioQualityLabel = audioQualityLabel,
+    estimatedSnrDb = estimatedSnrDb,
+    clippingRatio = clippingRatio,
+    silenceRatio = silenceRatio,
+    processingMethod = processingMethod,
+    analysisStatus = analysisStatus,
+    inferenceLatencyMs = inferenceLatencyMs,
+    explanation = explanation,
+    segmentSummaryJson = segmentSummaryJson,
+    errorDetails = errorDetails
+)
+
+private fun AnalysisRecord.toEntity() = AnalysisRecordEntity(
+    id = id,
+    fileName = fileName,
+    audioFormat = audioFormat,
+    fileSizeBytes = fileSizeBytes,
+    durationSeconds = durationSeconds,
+    riskLevel = riskLevel,
+    summary = summary,
+    statusNote = statusNote,
+    analyzedAtEpochMs = analyzedAtEpochMs,
+    sampleRateHz = sampleRateHz,
+    channels = channels,
+    bitDepth = bitDepth,
+    codecName = codecName,
+    modelId = modelId,
+    modelVersion = modelVersion,
+    aggregateLogitMargin = aggregateLogitMargin,
+    minSegmentLogitMargin = minSegmentLogitMargin,
+    bonafideLogit = bonafideLogit,
+    spoofLogit = spoofLogit,
+    audioQualityLabel = audioQualityLabel,
+    estimatedSnrDb = estimatedSnrDb,
+    clippingRatio = clippingRatio,
+    silenceRatio = silenceRatio,
+    processingMethod = processingMethod,
+    analysisStatus = analysisStatus,
+    inferenceLatencyMs = inferenceLatencyMs,
+    explanation = explanation,
+    segmentSummaryJson = segmentSummaryJson,
+    errorDetails = errorDetails
 )

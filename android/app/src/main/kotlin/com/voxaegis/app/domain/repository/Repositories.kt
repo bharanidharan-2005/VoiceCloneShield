@@ -34,6 +34,7 @@ interface AnalysisRecordRepository {
     fun observeAllRecords(): Flow<List<AnalysisRecord>>
     fun observeRecordsByRisk(riskLevel: RiskLevel?): Flow<List<AnalysisRecord>>
     suspend fun getRecordById(id: String): AnalysisRecord?
+    suspend fun saveRecord(record: AnalysisRecord)
     suspend fun deleteRecord(id: String)
     suspend fun clearAll()
 }

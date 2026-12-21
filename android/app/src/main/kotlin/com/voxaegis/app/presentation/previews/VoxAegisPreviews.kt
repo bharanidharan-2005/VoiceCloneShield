@@ -31,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.voxaegis.app.core.model.ProtectionStatus
+import com.voxaegis.app.core.model.RiskLevel
 import com.voxaegis.app.core.model.SupportedAudioFormat
+import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.navigation.VoxAegisBottomTabs
 import com.voxaegis.app.navigation.VoxAegisDestination
 import com.voxaegis.app.presentation.components.EmptyStateView
@@ -40,6 +42,7 @@ import com.voxaegis.app.presentation.components.QuickShortcutCard
 import com.voxaegis.app.presentation.components.SecurityCard
 import com.voxaegis.app.presentation.components.StatusIndicatorChip
 import com.voxaegis.app.presentation.components.StatusTone
+import com.voxaegis.app.presentation.components.StructuredAnalysisReportView
 import com.voxaegis.app.presentation.components.VoxAegisBottomBar
 import com.voxaegis.app.presentation.components.VoxAegisLogo
 import com.voxaegis.app.presentation.components.VoxAegisTopBar
@@ -151,11 +154,27 @@ fun VoxAegisAudioScannerPreview() {
                     .padding(VoxAegisSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(VoxAegisSpacing.lg)
             ) {
-                Text(
-                    text = "Select an audio recording or voice note from your device storage. File selection and container validation are active; on-device AI authenticity detection will be wired in Phase 2.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
+                SecurityCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "AASIST (clovaai/aasist ONNX Opset 17)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "16 kHz mono PCM • 4.04s AASIST windows • Offline CPU inference",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                        StatusIndicatorChip(label = "ONNX Ready", tone = StatusTone.SUCCESS)
+                    }
+                }
                 SecurityCard(highlighted = true) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -170,7 +189,7 @@ fun VoxAegisAudioScannerPreview() {
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Supported formats (Max 25 MB):",
+                        text = "Supported containers (Max 25 MB; bounded to 180 s decoding):",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -191,7 +210,7 @@ fun VoxAegisAudioScannerPreview() {
                 EmptyStateView(
                     icon = Icons.Rounded.AudioFile,
                     title = "No audio file selected",
-                    message = "Choose a WAV, MP3, OGG, or M4A file above to inspect metadata and prepare an analysis job."
+                    message = "Choose a WAV, MP3, M4A, AAC, FLAC, or OGG file above to inspect metadata and run on-device AASIST detection."
                 )
             }
         }
@@ -357,6 +376,61 @@ fun VoxAegisFamilySafetyPreview() {
                     icon = Icons.Rounded.FamilyRestroom,
                     title = "No trusted contacts added",
                     message = "Add family contacts so VoxAegis can support safe callback verification in later phases."
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF070B14, widthDp = 390, heightDp = 844)
+@Composable
+fun VoxAegisAnalysisReportPreview() {
+    VoxAegisTheme {
+        Scaffold(
+            containerColor = NavyBackground,
+            topBar = {
+                VoxAegisTopBar(
+                    title = "Analysis Details",
+                    subtitle = "Explainable Forensic Summary",
+                    showBack = true
+                )
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(VoxAegisSpacing.lg)
+            ) {
+                StructuredAnalysisReportView(
+                    record = AnalysisRecord(
+                        id = "preview-report-only",
+                        fileName = "call_sample.wav",
+                        audioFormat = "WAV",
+                        fileSizeBytes = 128_000L,
+                        durationSeconds = 4.10f,
+                        riskLevel = RiskLevel.INCONCLUSIVE,
+                        summary = "Preview layout showcasing explainable AASIST logits, audio quality gate, and window timeline.",
+                        statusNote = "Degraded signal quality",
+                        analyzedAtEpochMs = 1797865000000L,
+                        sampleRateHz = 16000,
+                        channels = 1,
+                        bitDepth = 16,
+                        codecName = "PCM (16-bit)",
+                        modelId = "aasist-onnx-v1",
+                        modelVersion = "aasist-asvspoof2019-la-v1",
+                        aggregateLogitMargin = 0.42f,
+                        minSegmentLogitMargin = 0.15f,
+                        bonafideLogit = 0.21f,
+                        spoofLogit = -0.21f,
+                        audioQualityLabel = "Reliable",
+                        estimatedSnrDb = 19.4f,
+                        clippingRatio = 0.0f,
+                        silenceRatio = 0.18f,
+                        processingMethod = "On-Device ONNX Runtime",
+                        inferenceLatencyMs = 420L,
+                        explanation = "Uncertain threshold zone [-1.5, +1.5]. Spoof score is not proof of fraud."
+                    )
                 )
             }
         }

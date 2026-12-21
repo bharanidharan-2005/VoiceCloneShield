@@ -1,94 +1,183 @@
 package com.voxaegis.app.presentation.scanner
 
-import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.voxaegis.app.domain.model.AudioFileSelection
-import com.voxaegis.app.domain.usecase.ValidateAudioFileUseCase
+import com.voxaegis.app.data.datastore.VoxAegisPreferencesDataStore
+import com.voxaegis.app.domain.audio.AnalysisOrchestrator
+import com.voxaegis.app.domain.audio.ModelRepository
+import com.voxaegis.app.domain.model.AnalysisPipelineStage
+import com.voxaegis.app.domain.model.AnalysisRecord
+import com.voxaegis.app.domain.model.AudioInspectionMetadata
+import com.voxaegis.app.domain.model.ModelDescriptor
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface ScannerPhaseState {
     data object Idle : ScannerPhaseState
-    data object Preparing : ScannerPhaseState
-    data object ModelIntegrationPendingPhase2 : ScannerPhaseState
+    data object Inspecting : ScannerPhaseState
+    data class Analyzing(val stage: AnalysisPipelineStage) : ScannerPhaseState
+    data class Completed(val record: AnalysisRecord) : ScannerPhaseState
+    data class Failed(val message: String) : ScannerPhaseState
 }
 
 data class AudioScannerUiState(
-    val selection: AudioFileSelection? = null,
+    val inspection: AudioInspectionMetadata? = null,
     val phaseState: ScannerPhaseState = ScannerPhaseState.Idle,
-    val validationProgress: Float = 0f,
+    val modelDescriptor: ModelDescriptor? = null,
+    val backendConfigured: Boolean = false,
+    val showCloudConsentDialog: Boolean = false,
     val errorMessage: String? = null
 )
 
 @HiltViewModel
 class AudioScannerViewModel @Inject constructor(
-    private val validateAudioFileUseCase: ValidateAudioFileUseCase
+    private val orchestrator: AnalysisOrchestrator,
+    private val modelRepository: ModelRepository,
+    private val dataStore: VoxAegisPreferencesDataStore
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AudioScannerUiState())
     val uiState: StateFlow<AudioScannerUiState> = _uiState.asStateFlow()
 
-    fun onFilePicked(context: Context, uri: Uri?) {
+    init {
+        viewModelScope.launch {
+            val model = runCatching { modelRepository.getLocalModelDescriptor() }.getOrNull()
+            _uiState.update { it.copy(modelDescriptor = model) }
+        }
+        viewModelScope.launch {
+            dataStore.backendSyncSettings.collectLatest { sync ->
+                _uiState.update {
+                    it.copy(backendConfigured = sync.baseUrl.isNotBlank() && sync.hasAuthToken)
+                }
+            }
+        }
+    }
+
+    fun onFilePicked(uri: Uri?) {
         if (uri == null) return
-        val metadata = resolveFileMetadata(context, uri)
-        val selection = validateAudioFileUseCase(
-            uriString = uri.toString(),
-            fileName = metadata.first,
-            sizeBytes = metadata.second,
-            mimeType = metadata.third
-        )
-        _uiState.update {
-            AudioScannerUiState(
-                selection = selection,
-                phaseState = ScannerPhaseState.Idle,
-                validationProgress = if (selection.isValid) 1f else 0f,
-                errorMessage = if (selection.isValid) null else selection.validationMessage
+        if (_uiState.value.phaseState is ScannerPhaseState.Analyzing) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    phaseState = ScannerPhaseState.Inspecting,
+                    errorMessage = null
+                )
+            }
+            val meta = orchestrator.inspectSelectedAudio(uri.toString())
+            _uiState.update {
+                it.copy(
+                    inspection = meta,
+                    phaseState = ScannerPhaseState.Idle,
+                    errorMessage = if (meta.isValid) null else meta.validationMessage
+                )
+            }
+        }
+    }
+
+    fun startLocalAnalysis() {
+        val state = _uiState.value
+        if (state.phaseState is ScannerPhaseState.Analyzing || state.phaseState is ScannerPhaseState.Inspecting) {
+            return
+        }
+        val current = state.inspection
+        if (current == null || !current.isValid) {
+            _uiState.update {
+                it.copy(errorMessage = "Select a valid WAV, MP3, M4A, AAC, FLAC, or OGG file first.")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    phaseState = ScannerPhaseState.Analyzing(AnalysisPipelineStage.DECODING),
+                    errorMessage = null
+                )
+            }
+            val result = orchestrator.runLocalAnalysis(current) { stage ->
+                _uiState.update { it.copy(phaseState = ScannerPhaseState.Analyzing(stage)) }
+            }
+            result.fold(
+                onSuccess = { record ->
+                    _uiState.update { it.copy(phaseState = ScannerPhaseState.Completed(record)) }
+                },
+                onFailure = { exc ->
+                    val msg = exc.message ?: "Failed to decode or analyze the selected audio recording."
+                    _uiState.update {
+                        it.copy(
+                            phaseState = ScannerPhaseState.Failed(msg),
+                            errorMessage = msg
+                        )
+                    }
+                }
             )
         }
     }
 
-    fun initiateScanFoundationCheck() {
-        val current = _uiState.value.selection
-        if (current == null || !current.isValid) {
-            _uiState.update { it.copy(errorMessage = "Select a valid WAV, MP3, OGG, or M4A audio file first.") }
-            return
+    fun requestCloudUploadConsent() {
+        val current = _uiState.value.inspection ?: return
+        if (!current.isValid) return
+        _uiState.update { it.copy(showCloudConsentDialog = true) }
+    }
+
+    fun dismissCloudUploadConsent() {
+        _uiState.update { it.copy(showCloudConsentDialog = false) }
+    }
+
+    fun confirmAndRunBackendSync() {
+        val state = _uiState.value
+        if (state.phaseState is ScannerPhaseState.Analyzing) return
+        val current = state.inspection ?: return
+        _uiState.update {
+            it.copy(
+                showCloudConsentDialog = false,
+                phaseState = ScannerPhaseState.Analyzing(AnalysisPipelineStage.AI_INFERENCE),
+                errorMessage = null
+            )
         }
+
         viewModelScope.launch {
-            _uiState.update { it.copy(phaseState = ScannerPhaseState.Preparing, errorMessage = null) }
-            delay(450)
-            _uiState.update { it.copy(phaseState = ScannerPhaseState.ModelIntegrationPendingPhase2) }
+            val result = orchestrator.syncWithBackendWithConsent(
+                inspection = current,
+                userConfirmedConsent = true
+            ) { stage ->
+                _uiState.update { it.copy(phaseState = ScannerPhaseState.Analyzing(stage)) }
+            }
+            result.fold(
+                onSuccess = { record ->
+                    _uiState.update { it.copy(phaseState = ScannerPhaseState.Completed(record)) }
+                },
+                onFailure = { exc ->
+                    val msg = exc.message ?: "Cloud analysis failed."
+                    _uiState.update {
+                        it.copy(
+                            phaseState = ScannerPhaseState.Failed(msg),
+                            errorMessage = msg
+                        )
+                    }
+                }
+            )
         }
     }
 
     fun clearSelection() {
-        _uiState.value = AudioScannerUiState()
+        _uiState.update {
+            AudioScannerUiState(
+                modelDescriptor = it.modelDescriptor,
+                backendConfigured = it.backendConfigured
+            )
+        }
     }
 
     fun dismissError() {
         _uiState.update { it.copy(errorMessage = null) }
-    }
-
-    private fun resolveFileMetadata(context: Context, uri: Uri): Triple<String, Long, String?> {
-        var name = uri.lastPathSegment ?: "recording.wav"
-        var size = 0L
-        val mime = context.contentResolver.getType(uri)
-        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (nameIndex >= 0) name = cursor.getString(nameIndex) ?: name
-                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
-            }
-        }
-        return Triple(name, size, mime)
     }
 }

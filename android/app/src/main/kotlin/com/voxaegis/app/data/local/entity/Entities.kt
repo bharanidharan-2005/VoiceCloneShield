@@ -35,7 +35,27 @@ data class AnalysisRecordEntity(
     val riskLevel: RiskLevel,
     val summary: String,
     val statusNote: String,
-    val analyzedAtEpochMs: Long
+    val analyzedAtEpochMs: Long,
+    val sampleRateHz: Int? = null,
+    val channels: Int? = null,
+    val bitDepth: Int? = null,
+    val codecName: String = "Unknown",
+    val modelId: String = "aasist-onnx-v1",
+    val modelVersion: String = "aasist-asvspoof2019-la-v1",
+    val aggregateLogitMargin: Float? = null,
+    val minSegmentLogitMargin: Float? = null,
+    val bonafideLogit: Float? = null,
+    val spoofLogit: Float? = null,
+    val audioQualityLabel: String = "Unknown",
+    val estimatedSnrDb: Float? = null,
+    val clippingRatio: Float? = null,
+    val silenceRatio: Float? = null,
+    val processingMethod: String = "On-Device ONNX Runtime",
+    val analysisStatus: String = "COMPLETED",
+    val inferenceLatencyMs: Long? = null,
+    val explanation: String = "",
+    val segmentSummaryJson: String = "[]",
+    val errorDetails: String? = null
 )
 
 @Entity(tableName = "app_settings")

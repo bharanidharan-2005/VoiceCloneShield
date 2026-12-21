@@ -39,6 +39,7 @@ import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.presentation.components.EmptyStateView
 import com.voxaegis.app.presentation.components.SecurityCard
 import com.voxaegis.app.presentation.components.StatusIndicatorChip
+import com.voxaegis.app.presentation.components.StructuredAnalysisReportView
 import com.voxaegis.app.presentation.components.VoxAegisConfirmationDialog
 import com.voxaegis.app.presentation.components.toStatusTone
 import com.voxaegis.app.presentation.theme.SecurityRed
@@ -189,42 +190,7 @@ fun AnalysisDetailScreen(
                 onActionClick = onBack
             )
         } else {
-            SecurityCard(highlighted = true) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = record.fileName,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatusIndicatorChip(
-                        label = record.riskLevel.displayName,
-                        tone = record.riskLevel.toStatusTone()
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = record.summary,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextSecondary
-                )
-            }
-
-            SecurityCard {
-                Text("Recording Metadata", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                DetailRow("Format", record.audioFormat)
-                DetailRow("Size", "${record.fileSizeBytes} bytes")
-                DetailRow(
-                    "Duration",
-                    record.durationSeconds?.let { "${String.format("%.1f", it)} s" } ?: "Not measured"
-                )
-                DetailRow("Notes", record.statusNote)
-            }
+            StructuredAnalysisReportView(record = record)
 
             OutlinedButton(
                 onClick = {
@@ -236,18 +202,5 @@ fun AnalysisDetailScreen(
                 Text("Delete This Record", color = SecurityRed)
             }
         }
-    }
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-        Text(text = value, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
     }
 }

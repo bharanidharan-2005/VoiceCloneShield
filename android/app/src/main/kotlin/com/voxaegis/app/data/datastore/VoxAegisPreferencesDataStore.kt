@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.voxaegis.app.core.security.KeystoreCryptoManager
+import com.voxaegis.app.domain.model.BackendSyncSettings
 import com.voxaegis.app.domain.model.FamilySafeWordConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -16,13 +18,21 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class DecryptedBackendCredentials(
+    val baseUrl: String = "",
+    val accessToken: String = "",
+    val apiKey: String = "",
+    val username: String = ""
+)
+
 private val Context.voxAegisDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "voxaegis_preferences"
 )
 
 @Singleton
 class VoxAegisPreferencesDataStore @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val cryptoManager: KeystoreCryptoManager
 ) {
     private object Keys {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -31,6 +41,10 @@ class VoxAegisPreferencesDataStore @Inject constructor(
         val SAFE_WORD_ENABLED = booleanPreferencesKey("safe_word_enabled")
         val GUARDIAN_ENABLED = booleanPreferencesKey("guardian_enabled")
         val GUARDIAN_CONTACT_ID = longPreferencesKey("guardian_contact_id")
+        val BACKEND_BASE_URL = stringPreferencesKey("backend_base_url")
+        val BACKEND_TOKEN_ENC = stringPreferencesKey("backend_token_enc")
+        val BACKEND_API_KEY_ENC = stringPreferencesKey("backend_api_key_enc")
+        val BACKEND_USERNAME = stringPreferencesKey("backend_username")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.voxAegisDataStore.data.map { prefs ->
@@ -93,6 +107,58 @@ class VoxAegisPreferencesDataStore @Inject constructor(
             } else {
                 prefs.remove(Keys.GUARDIAN_CONTACT_ID)
             }
+        }
+    }
+
+    val backendSyncSettings: Flow<BackendSyncSettings> = context.voxAegisDataStore.data.map { prefs ->
+        BackendSyncSettings(
+            baseUrl = prefs[Keys.BACKEND_BASE_URL].orEmpty(),
+            hasApiKey = !prefs[Keys.BACKEND_API_KEY_ENC].isNullOrBlank(),
+            hasAuthToken = !prefs[Keys.BACKEND_TOKEN_ENC].isNullOrBlank(),
+            username = prefs[Keys.BACKEND_USERNAME].orEmpty()
+        )
+    }
+
+    suspend fun saveBackendCredentials(
+        baseUrl: String,
+        accessToken: String,
+        apiKey: String,
+        username: String
+    ) {
+        val encToken = if (accessToken.isNotBlank()) cryptoManager.encrypt(accessToken) else ""
+        val encKey = if (apiKey.isNotBlank()) cryptoManager.encrypt(apiKey) else ""
+        context.voxAegisDataStore.edit { prefs ->
+            prefs[Keys.BACKEND_BASE_URL] = baseUrl.trim()
+            prefs[Keys.BACKEND_TOKEN_ENC] = encToken
+            if (encKey.isNotBlank()) {
+                prefs[Keys.BACKEND_API_KEY_ENC] = encKey
+            } else {
+                prefs.remove(Keys.BACKEND_API_KEY_ENC)
+            }
+            prefs[Keys.BACKEND_USERNAME] = username.trim()
+        }
+    }
+
+    suspend fun readBackendCredentialsSnapshot(): DecryptedBackendCredentials {
+        val prefs = context.voxAegisDataStore.data.first()
+        val encToken = prefs[Keys.BACKEND_TOKEN_ENC].orEmpty()
+        val encKey = prefs[Keys.BACKEND_API_KEY_ENC].orEmpty()
+        val decToken = if (encToken.isNotBlank()) runCatching { cryptoManager.decrypt(encToken) }.getOrDefault("") else ""
+        val decKey = if (encKey.isNotBlank()) runCatching { cryptoManager.decrypt(encKey) }.getOrDefault("") else ""
+        return DecryptedBackendCredentials(
+            baseUrl = prefs[Keys.BACKEND_BASE_URL].orEmpty(),
+            accessToken = decToken,
+            apiKey = decKey,
+            username = prefs[Keys.BACKEND_USERNAME].orEmpty()
+        )
+    }
+
+    suspend fun clearBackendCredentials() {
+        context.voxAegisDataStore.edit { prefs ->
+            prefs.remove(Keys.BACKEND_BASE_URL)
+            prefs.remove(Keys.BACKEND_TOKEN_ENC)
+            prefs.remove(Keys.BACKEND_API_KEY_ENC)
+            prefs.remove(Keys.BACKEND_USERNAME)
         }
     }
 
