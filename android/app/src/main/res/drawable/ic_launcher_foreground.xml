@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Shield outline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24L77,34V52.5C77,67.5 67.2,79.6 54,84C40.8,79.6 31,67.5 31,52.5V34Z" />
+    <!-- Voice frequency bars inside shield -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#8B5CF6"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M42,49V59" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M48,43V65" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3B82F6"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:pathData="M54,38V70" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M60,43V65" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#8B5CF6"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M66,49V59" />
+</vector>
