@@ -98,3 +98,23 @@ enum class ProtectionStatus(val label: String) {
     ACTIVE("Protection Active"),
     PERMISSIONS_NEEDED("Action Recommended")
 }
+
+enum class ScreeningVerdict(val label: String) {
+    TRUSTED("Trusted Contact"),
+    IN_CONTACTS("In Device Contacts"),
+    UNKNOWN_CALLER("Unknown Caller"),
+    MANUAL_FLAGGED("Flagged for Review"),
+    PRIVATE_OR_HIDDEN("Hidden / Unidentified")
+}
+
+enum class ScamIntentVerdict(val label: String) {
+    NO_SCAM_INTENT("No Scam Intent Detected"),
+    ISOLATED_KEYWORD_ONLY("Isolated Keyword Only"),
+    SCAM_INDICATORS_DETECTED("Multiple Scam Indicators")
+}
+
+enum class IntentCategory(val label: String) {
+    FINANCIAL_PRESSURE("Financial Pressure"),
+    EMERGENCY_IMPERSONATION("Emergency Impersonation"),
+    SOCIAL_ENGINEERING("Social Engineering & Coercion")
+}

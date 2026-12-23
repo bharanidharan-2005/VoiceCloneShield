@@ -5,19 +5,23 @@ import com.voxaegis.app.core.security.KeystoreCryptoManager
 import com.voxaegis.app.data.datastore.VoxAegisPreferencesDataStore
 import com.voxaegis.app.data.local.dao.AnalysisRecordDao
 import com.voxaegis.app.data.local.dao.AppSettingsDao
+import com.voxaegis.app.data.local.dao.CallScreeningEventDao
 import com.voxaegis.app.data.local.dao.TrustedContactDao
 import com.voxaegis.app.data.local.dao.UserProfileDao
 import com.voxaegis.app.data.local.entity.AnalysisRecordEntity
 import com.voxaegis.app.data.local.entity.AppSettingsEntity
+import com.voxaegis.app.data.local.entity.CallScreeningEventEntity
 import com.voxaegis.app.data.local.entity.TrustedContactEntity
 import com.voxaegis.app.data.local.entity.UserProfileEntity
 import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.domain.model.AppSettings
+import com.voxaegis.app.domain.model.CallScreeningEvent
 import com.voxaegis.app.domain.model.FamilySafeWordConfig
 import com.voxaegis.app.domain.model.TrustedContact
 import com.voxaegis.app.domain.model.UserProfile
 import com.voxaegis.app.domain.repository.AnalysisRecordRepository
 import com.voxaegis.app.domain.repository.AppSettingsRepository
+import com.voxaegis.app.domain.repository.CallScreeningRepository
 import com.voxaegis.app.domain.repository.TrustedContactRepository
 import com.voxaegis.app.domain.repository.UserProfileRepository
 import kotlinx.coroutines.flow.Flow
@@ -108,6 +112,22 @@ class TrustedContactRepositoryImpl @Inject constructor(
 
     override suspend fun setPrimaryContact(contactId: Long) {
         dao.setPrimaryAtomic(contactId)
+    }
+
+    override suspend fun updateContact(contact: TrustedContact) {
+        if (contact.isPrimary) dao.clearPrimaryFlags()
+        if (contact.isGuardian) dao.clearGuardianFlags()
+        dao.update(
+            TrustedContactEntity(
+                id = contact.id,
+                name = contact.name.trim(),
+                phoneNumber = contact.phoneNumber.trim(),
+                relationship = contact.relationship.trim().ifBlank { "Family" },
+                isPrimary = contact.isPrimary,
+                isGuardian = contact.isGuardian,
+                createdAtEpochMs = contact.createdAtEpochMs
+            )
+        )
     }
 
     override suspend fun setGuardianContact(contactId: Long?) {
@@ -318,7 +338,10 @@ private fun AnalysisRecordEntity.toDomain() = AnalysisRecord(
     inferenceLatencyMs = inferenceLatencyMs,
     explanation = explanation,
     segmentSummaryJson = segmentSummaryJson,
-    errorDetails = errorDetails
+    errorDetails = errorDetails,
+    detectedLanguage = detectedLanguage,
+    scamIntentVerdict = scamIntentVerdict,
+    scamExplanation = scamExplanation
 )
 
 private fun AnalysisRecord.toEntity() = AnalysisRecordEntity(
@@ -350,5 +373,66 @@ private fun AnalysisRecord.toEntity() = AnalysisRecordEntity(
     inferenceLatencyMs = inferenceLatencyMs,
     explanation = explanation,
     segmentSummaryJson = segmentSummaryJson,
-    errorDetails = errorDetails
+    errorDetails = errorDetails,
+    detectedLanguage = detectedLanguage,
+    scamIntentVerdict = scamIntentVerdict,
+    scamExplanation = scamExplanation
+)
+
+@Singleton
+class CallScreeningRepositoryImpl @Inject constructor(
+    private val dao: CallScreeningEventDao
+) : CallScreeningRepository {
+
+    override fun observeRecentEvents(limit: Int): Flow<List<CallScreeningEvent>> {
+        return dao.observeRecent(limit).map { rows -> rows.map { it.toDomain() } }
+    }
+
+    override suspend fun recordScreeningEvent(event: CallScreeningEvent): Long {
+        return dao.insert(
+            CallScreeningEventEntity(
+                id = event.id,
+                phoneNumber = event.phoneNumber,
+                normalizedNumber = event.normalizedNumber,
+                screeningVerdict = event.screeningVerdict,
+                matchedContactName = event.matchedContactName,
+                isManuallyFlagged = event.isManuallyFlagged,
+                explanation = event.explanation,
+                screenedAtEpochMs = event.screenedAtEpochMs
+            )
+        )
+    }
+
+    override suspend fun setManualFlagged(
+        eventId: Long,
+        flagged: Boolean,
+        verdict: String,
+        explanation: String
+    ) {
+        dao.updateReviewStatus(eventId, flagged, verdict, explanation)
+    }
+
+    override suspend fun isNumberManuallyFlagged(normalizedNumber: String): Boolean {
+        if (normalizedNumber.isBlank()) return false
+        return dao.findFlaggedByNormalizedNumber(normalizedNumber) != null
+    }
+
+    override suspend fun deleteEvent(eventId: Long) {
+        dao.deleteById(eventId)
+    }
+
+    override suspend fun clearAll() {
+        dao.clearAll()
+    }
+}
+
+private fun CallScreeningEventEntity.toDomain() = CallScreeningEvent(
+    id = id,
+    phoneNumber = phoneNumber,
+    normalizedNumber = normalizedNumber,
+    screeningVerdict = screeningVerdict,
+    matchedContactName = matchedContactName,
+    isManuallyFlagged = isManuallyFlagged,
+    explanation = explanation,
+    screenedAtEpochMs = screenedAtEpochMs
 )

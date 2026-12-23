@@ -3,6 +3,7 @@ package com.voxaegis.app.domain.repository
 import com.voxaegis.app.core.model.RiskLevel
 import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.domain.model.AppSettings
+import com.voxaegis.app.domain.model.CallScreeningEvent
 import com.voxaegis.app.domain.model.FamilySafeWordConfig
 import com.voxaegis.app.domain.model.TrustedContact
 import com.voxaegis.app.domain.model.UserProfile
@@ -24,6 +25,7 @@ interface TrustedContactRepository {
         isPrimary: Boolean,
         isGuardian: Boolean
     )
+    suspend fun updateContact(contact: TrustedContact)
     suspend fun setPrimaryContact(contactId: Long)
     suspend fun setGuardianContact(contactId: Long?)
     suspend fun deleteContact(contactId: Long)
@@ -54,5 +56,14 @@ interface AppSettingsRepository {
     suspend fun verifySafeWord(candidate: String, verifier: (String, String) -> Boolean): Boolean
     suspend fun removeSafeWord()
     suspend fun updateGuardianProtection(enabled: Boolean, contactId: Long?)
+    suspend fun clearAll()
+}
+
+interface CallScreeningRepository {
+    fun observeRecentEvents(limit: Int = 50): Flow<List<CallScreeningEvent>>
+    suspend fun recordScreeningEvent(event: CallScreeningEvent): Long
+    suspend fun setManualFlagged(eventId: Long, flagged: Boolean, verdict: String, explanation: String)
+    suspend fun isNumberManuallyFlagged(normalizedNumber: String): Boolean
+    suspend fun deleteEvent(eventId: Long)
     suspend fun clearAll()
 }

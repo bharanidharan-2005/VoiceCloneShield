@@ -29,6 +29,7 @@ sealed interface ScannerPhaseState {
 
 data class AudioScannerUiState(
     val inspection: AudioInspectionMetadata? = null,
+    val optionalTranscript: String = "",
     val phaseState: ScannerPhaseState = ScannerPhaseState.Idle,
     val modelDescriptor: ModelDescriptor? = null,
     val backendConfigured: Boolean = false,
@@ -102,7 +103,10 @@ class AudioScannerViewModel @Inject constructor(
                     errorMessage = null
                 )
             }
-            val result = orchestrator.runLocalAnalysis(current) { stage ->
+            val result = orchestrator.runLocalAnalysis(
+                inspection = current,
+                optionalTranscript = state.optionalTranscript
+            ) { stage ->
                 _uiState.update { it.copy(phaseState = ScannerPhaseState.Analyzing(stage)) }
             }
             result.fold(
@@ -166,6 +170,10 @@ class AudioScannerViewModel @Inject constructor(
                 }
             )
         }
+    }
+
+    fun updateOptionalTranscript(text: String) {
+        _uiState.update { it.copy(optionalTranscript = text) }
     }
 
     fun clearSelection() {

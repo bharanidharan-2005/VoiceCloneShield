@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -210,6 +211,16 @@ fun AudioScannerScreen(
                 MetaRow(
                     "Bit Depth",
                     inspection.bitDepth?.let { "$it-bit" } ?: "Compressed / Auto"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = state.optionalTranscript,
+                    onValueChange = viewModel::updateOptionalTranscript,
+                    label = { Text("Optional Transcript / Notes (Tamil, English, Tanglish)") },
+                    placeholder = { Text("Paste voice-note transcript to include offline scam-phrase spotting...") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(

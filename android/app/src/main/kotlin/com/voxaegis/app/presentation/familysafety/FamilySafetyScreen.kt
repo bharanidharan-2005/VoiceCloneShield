@@ -13,12 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -30,6 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +72,67 @@ fun FamilySafetyScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
     var deleteTarget by remember { mutableStateOf<TrustedContact?>(null) }
+    var editTarget by remember { mutableStateOf<TrustedContact?>(null) }
+
+    editTarget?.let { target ->
+        var editName by remember(target.id) { mutableStateOf(target.name) }
+        var editPhone by remember(target.id) { mutableStateOf(target.phoneNumber) }
+        var editRelation by remember(target.id) { mutableStateOf(target.relationship) }
+        var editPrimary by remember(target.id) { mutableStateOf(target.isPrimary) }
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            containerColor = CharcoalSurface,
+            title = { Text("Edit Trusted Contact", color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editPhone,
+                        onValueChange = { editPhone = it },
+                        label = { Text("Phone Number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editRelation,
+                        onValueChange = { editRelation = it },
+                        label = { Text("Relationship") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = editPrimary, onCheckedChange = { editPrimary = it })
+                        Text("Primary callback contact", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.editTrustedContact(
+                        existing = target,
+                        name = editName,
+                        phone = editPhone,
+                        relationship = editRelation,
+                        isPrimary = editPrimary,
+                        isGuardian = target.isGuardian
+                    ) { editTarget = null }
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     deleteTarget?.let { target ->
         VoxAegisConfirmationDialog(
@@ -128,6 +192,7 @@ fun FamilySafetyScreen(
                     contacts = state.contacts,
                     onAddContact = viewModel::addTrustedContact,
                     onSetPrimary = viewModel::setPrimaryContact,
+                    onEditClick = { editTarget = it },
                     onDeleteClick = { deleteTarget = it }
                 )
                 1 -> SafeWordTab(
@@ -153,6 +218,7 @@ private fun TrustedContactsTab(
     contacts: List<TrustedContact>,
     onAddContact: (String, String, String, Boolean, Boolean, () -> Unit) -> Unit,
     onSetPrimary: (Long) -> Unit,
+    onEditClick: (TrustedContact) -> Unit,
     onDeleteClick: (TrustedContact) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
@@ -250,6 +316,13 @@ private fun TrustedContactsTab(
                             )
                         }
                         Row {
+                            IconButton(onClick = { onEditClick(contact) }) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Edit ${contact.name}",
+                                    tint = ElectricBlue
+                                )
+                            }
                             if (!contact.isPrimary) {
                                 IconButton(onClick = { onSetPrimary(contact.id) }) {
                                     Icon(

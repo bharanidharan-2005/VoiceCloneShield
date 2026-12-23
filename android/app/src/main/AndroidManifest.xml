@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Used solely for optional, explicit-consent backend sync configured by the user -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Vibration alert patterns for high-priority caller & scam notifications -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".VoxAegisApplication"
@@ -27,6 +29,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Android Caller Screening Service (inspects incoming number metadata only, no call audio) -->
+        <service
+            android:name=".service.VoxAegisCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

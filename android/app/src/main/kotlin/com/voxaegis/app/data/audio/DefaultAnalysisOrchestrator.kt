@@ -12,6 +12,8 @@ import com.voxaegis.app.domain.model.AnalysisPipelineStage
 import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.domain.model.AudioInspectionMetadata
 import com.voxaegis.app.domain.repository.AnalysisRecordRepository
+import com.voxaegis.app.domain.scam.KeywordRiskEvaluator
+import com.voxaegis.app.domain.scam.KeywordSpottingEngine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -25,6 +27,8 @@ class DefaultAnalysisOrchestrator @Inject constructor(
     private val audioPreprocessor: AudioPreprocessor,
     private val voiceSpoofDetector: VoiceSpoofDetector,
     private val riskInterpreter: LocalRiskInterpreter,
+    private val keywordSpottingEngine: KeywordSpottingEngine,
+    private val keywordRiskEvaluator: KeywordRiskEvaluator,
     private val analysisRepository: AnalysisRecordRepository,
     private val backendSyncClient: BackendSyncClient
 ) : AnalysisOrchestrator {
@@ -38,6 +42,7 @@ class DefaultAnalysisOrchestrator @Inject constructor(
 
     override suspend fun runLocalAnalysis(
         inspection: AudioInspectionMetadata,
+        optionalTranscript: String,
         onStageChanged: (AnalysisPipelineStage) -> Unit
     ): Result<AnalysisRecord> = runMutex.withLock {
         if (!inspection.isValid) {
@@ -59,6 +64,25 @@ class DefaultAnalysisOrchestrator @Inject constructor(
             val spoofResult = voiceSpoofDetector.detectSegments(preprocessed.segments)
 
             val interpretation = riskInterpreter.interpret(spoofResult, quality)
+            val cleanTranscript = optionalTranscript.trim()
+            val keywordResult = if (cleanTranscript.isNotEmpty()) {
+                keywordSpottingEngine.analyzeTranscript(cleanTranscript)
+            } else {
+                null
+            }
+
+            val finalRisk = if (keywordResult != null) {
+                keywordRiskEvaluator.evaluate(
+                    callerVerdict = null,
+                    callerExplanation = null,
+                    spoofResult = spoofResult,
+                    audioQuality = quality,
+                    keywordResult = keywordResult
+                ).overallRisk
+            } else {
+                interpretation.riskLevel
+            }
+
             val segmentsJson = runCatching { gson.toJson(spoofResult.segments) }.getOrDefault("[]")
             val totalLatencyMs = (System.currentTimeMillis() - totalStart).coerceAtLeast(1L)
 
@@ -68,8 +92,12 @@ class DefaultAnalysisOrchestrator @Inject constructor(
                 audioFormat = preprocessed.format.label,
                 fileSizeBytes = inspection.sizeBytes,
                 durationSeconds = preprocessed.durationSec,
-                riskLevel = interpretation.riskLevel,
-                summary = interpretation.summary,
+                riskLevel = finalRisk,
+                summary = if (keywordResult != null) {
+                    "${interpretation.summary} ${keywordResult.classification.explanation}"
+                } else {
+                    interpretation.summary
+                },
                 statusNote = interpretation.statusNote,
                 analyzedAtEpochMs = System.currentTimeMillis(),
                 sampleRateHz = decoded.sampleRateHz,
@@ -89,7 +117,7 @@ class DefaultAnalysisOrchestrator @Inject constructor(
                 processingMethod = "On-Device ONNX Runtime",
                 analysisStatus = if (!spoofResult.modelReady) {
                     "FAILED"
-                } else if (interpretation.riskLevel.name == "INCONCLUSIVE") {
+                } else if (finalRisk.name == "INCONCLUSIVE") {
                     "INCONCLUSIVE"
                 } else {
                     "COMPLETED"
@@ -97,7 +125,10 @@ class DefaultAnalysisOrchestrator @Inject constructor(
                 inferenceLatencyMs = totalLatencyMs,
                 explanation = interpretation.explanation,
                 segmentSummaryJson = segmentsJson,
-                errorDetails = spoofResult.errorMessage
+                errorDetails = spoofResult.errorMessage,
+                detectedLanguage = keywordResult?.language?.languageLabel.orEmpty(),
+                scamIntentVerdict = keywordResult?.classification?.verdict?.label.orEmpty(),
+                scamExplanation = keywordResult?.classification?.explanation.orEmpty()
             )
 
             onStageChanged(AnalysisPipelineStage.PERSISTING)

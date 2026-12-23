@@ -122,6 +122,9 @@ class DomainUseCasesTest {
             )
         }
 
+        override suspend fun updateContact(contact: TrustedContact) {
+            contacts.value = contacts.value.map { if (it.id == contact.id) contact else it }
+        }
         override suspend fun setPrimaryContact(contactId: Long) = Unit
         override suspend fun setGuardianContact(contactId: Long?) = Unit
         override suspend fun deleteContact(contactId: Long) = Unit

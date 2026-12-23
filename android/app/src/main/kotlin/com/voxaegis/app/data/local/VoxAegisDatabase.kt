@@ -9,10 +9,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.voxaegis.app.core.model.RiskLevel
 import com.voxaegis.app.data.local.dao.AnalysisRecordDao
 import com.voxaegis.app.data.local.dao.AppSettingsDao
+import com.voxaegis.app.data.local.dao.CallScreeningEventDao
 import com.voxaegis.app.data.local.dao.TrustedContactDao
 import com.voxaegis.app.data.local.dao.UserProfileDao
 import com.voxaegis.app.data.local.entity.AnalysisRecordEntity
 import com.voxaegis.app.data.local.entity.AppSettingsEntity
+import com.voxaegis.app.data.local.entity.CallScreeningEventEntity
 import com.voxaegis.app.data.local.entity.TrustedContactEntity
 import com.voxaegis.app.data.local.entity.UserProfileEntity
 
@@ -31,9 +33,10 @@ class VoxAegisConverters {
         UserProfileEntity::class,
         TrustedContactEntity::class,
         AnalysisRecordEntity::class,
-        AppSettingsEntity::class
+        AppSettingsEntity::class,
+        CallScreeningEventEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(VoxAegisConverters::class)
@@ -42,6 +45,7 @@ abstract class VoxAegisDatabase : RoomDatabase() {
     abstract fun trustedContactDao(): TrustedContactDao
     abstract fun analysisRecordDao(): AnalysisRecordDao
     abstract fun appSettingsDao(): AppSettingsDao
+    abstract fun callScreeningEventDao(): CallScreeningEventDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -66,6 +70,28 @@ abstract class VoxAegisDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE analysis_records ADD COLUMN explanation TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE analysis_records ADD COLUMN segmentSummaryJson TEXT NOT NULL DEFAULT '[]'")
                 db.execSQL("ALTER TABLE analysis_records ADD COLUMN errorDetails TEXT")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE analysis_records ADD COLUMN detectedLanguage TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE analysis_records ADD COLUMN scamIntentVerdict TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE analysis_records ADD COLUMN scamExplanation TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `call_screening_events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `phoneNumber` TEXT NOT NULL,
+                        `normalizedNumber` TEXT NOT NULL,
+                        `screeningVerdict` TEXT NOT NULL,
+                        `matchedContactName` TEXT,
+                        `isManuallyFlagged` INTEGER NOT NULL,
+                        `explanation` TEXT NOT NULL,
+                        `screenedAtEpochMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
             }
         }
     }

@@ -18,6 +18,12 @@ import com.voxaegis.app.data.audio.DefaultAudioQualityAnalyzer
 import com.voxaegis.app.data.datastore.VoxAegisPreferencesDataStore
 import com.voxaegis.app.data.local.VoxAegisDatabase
 import com.voxaegis.app.data.remote.BackendSyncClient
+import com.voxaegis.app.data.scam.DefaultKeywordRiskEvaluator
+import com.voxaegis.app.data.scam.DefaultKeywordSpottingEngine
+import com.voxaegis.app.data.scam.DefaultLanguageDetector
+import com.voxaegis.app.data.scam.DefaultScamIntentClassifier
+import com.voxaegis.app.data.scam.DefaultTranscriptProcessor
+import com.voxaegis.app.data.scam.MultilingualPhraseMatcher
 import com.voxaegis.app.domain.audio.AudioDecoder
 import com.voxaegis.app.domain.audio.AudioInspector
 import com.voxaegis.app.domain.audio.ModelInferenceEngine
@@ -128,9 +134,9 @@ class VoxAegisMigrationAndOrchestratorTest {
             helper.writableDatabase.close()
         }
 
-        // 2. Reopen using Room v2 with MIGRATION_1_2 and verify preservation
+        // 2. Reopen using current Room schema (v3) with MIGRATION_1_2 + MIGRATION_2_3
         val roomDb = Room.databaseBuilder(context, VoxAegisDatabase::class.java, dbName)
-            .addMigrations(VoxAegisDatabase.MIGRATION_1_2)
+            .addMigrations(VoxAegisDatabase.MIGRATION_1_2, VoxAegisDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 
@@ -217,6 +223,13 @@ class VoxAegisMigrationAndOrchestratorTest {
             audioPreprocessor = AasistAudioPreprocessor(DefaultAudioQualityAnalyzer()),
             voiceSpoofDetector = AasistVoiceSpoofDetector(engine),
             riskInterpreter = LocalRiskInterpreter(),
+            keywordSpottingEngine = DefaultKeywordSpottingEngine(
+                DefaultLanguageDetector(),
+                DefaultTranscriptProcessor(),
+                MultilingualPhraseMatcher(),
+                DefaultScamIntentClassifier()
+            ),
+            keywordRiskEvaluator = DefaultKeywordRiskEvaluator(),
             analysisRepository = repo,
             backendSyncClient = syncClient
         )

@@ -12,6 +12,7 @@ import com.voxaegis.app.domain.model.TrustedContact
 import com.voxaegis.app.domain.model.UserProfile
 import com.voxaegis.app.domain.repository.AnalysisRecordRepository
 import com.voxaegis.app.domain.repository.AppSettingsRepository
+import com.voxaegis.app.domain.repository.CallScreeningRepository
 import com.voxaegis.app.domain.repository.TrustedContactRepository
 import com.voxaegis.app.domain.repository.UserProfileRepository
 import kotlinx.coroutines.flow.Flow
@@ -90,6 +91,34 @@ class ManageTrustedContactsUseCase @Inject constructor(
     }
 
     suspend fun setPrimary(contactId: Long) = repository.setPrimaryContact(contactId)
+
+    suspend fun updateContact(
+        existing: TrustedContact,
+        name: String,
+        phoneNumber: String,
+        relationship: String,
+        isPrimary: Boolean,
+        isGuardian: Boolean
+    ): Result<Unit> {
+        val cleanName = name.trim()
+        val cleanPhone = phoneNumber.replace(Regex("[\\s\\-().]+"), "")
+        if (cleanName.length < 2) {
+            return Result.failure(IllegalArgumentException("Contact name must be at least 2 characters."))
+        }
+        if (!cleanPhone.matches(Regex("^\\+?[0-9]{7,15}$"))) {
+            return Result.failure(IllegalArgumentException("Enter a valid phone number (7 to 15 digits)."))
+        }
+        repository.updateContact(
+            existing.copy(
+                name = cleanName,
+                phoneNumber = cleanPhone,
+                relationship = relationship.trim().ifBlank { "Family" },
+                isPrimary = isPrimary,
+                isGuardian = isGuardian
+            )
+        )
+        return Result.success(Unit)
+    }
 
     suspend fun setGuardian(contactId: Long?) = repository.setGuardianContact(contactId)
 
@@ -175,10 +204,12 @@ class ClearLocalDataUseCase @Inject constructor(
     private val profileRepository: UserProfileRepository,
     private val contactRepository: TrustedContactRepository,
     private val analysisRecordRepository: AnalysisRecordRepository,
-    private val settingsRepository: AppSettingsRepository
+    private val settingsRepository: AppSettingsRepository,
+    private val callScreeningRepository: CallScreeningRepository
 ) {
     suspend operator fun invoke() {
         analysisRecordRepository.clearAll()
+        callScreeningRepository.clearAll()
         contactRepository.clearAll()
         profileRepository.clearAll()
         settingsRepository.clearAll()

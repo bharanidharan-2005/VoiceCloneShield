@@ -92,6 +92,29 @@ class FamilySafetyViewModel @Inject constructor(
         }
     }
 
+    fun editTrustedContact(
+        existing: TrustedContact,
+        name: String,
+        phone: String,
+        relationship: String,
+        isPrimary: Boolean,
+        isGuardian: Boolean,
+        onSaved: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _error.value = null
+            _feedback.value = null
+            manageContacts.updateContact(existing, name, phone, relationship, isPrimary, isGuardian)
+                .onSuccess {
+                    _feedback.value = "Updated trusted contact \"$name\"."
+                    onSaved()
+                }
+                .onFailure { exc ->
+                    _error.value = exc.message ?: "Unable to update trusted contact."
+                }
+        }
+    }
+
     fun deleteContact(contactId: Long) {
         viewModelScope.launch {
             if (uiState.value.safeWordConfig.guardianContactId == contactId) {

@@ -60,6 +60,7 @@ interface AnalysisOrchestrator {
     suspend fun inspectSelectedAudio(uriString: String): AudioInspectionMetadata
     suspend fun runLocalAnalysis(
         inspection: AudioInspectionMetadata,
+        optionalTranscript: String = "",
         onStageChanged: (AnalysisPipelineStage) -> Unit = {}
     ): Result<AnalysisRecord>
 

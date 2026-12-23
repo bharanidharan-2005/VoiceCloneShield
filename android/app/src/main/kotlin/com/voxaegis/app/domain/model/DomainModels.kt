@@ -50,7 +50,21 @@ data class AnalysisRecord(
     val inferenceLatencyMs: Long? = null,
     val explanation: String = "",
     val segmentSummaryJson: String = "[]",
-    val errorDetails: String? = null
+    val errorDetails: String? = null,
+    val detectedLanguage: String = "",
+    val scamIntentVerdict: String = "",
+    val scamExplanation: String = ""
+)
+
+data class CallScreeningEvent(
+    val id: Long = 0L,
+    val phoneNumber: String,
+    val normalizedNumber: String,
+    val screeningVerdict: String,
+    val matchedContactName: String? = null,
+    val isManuallyFlagged: Boolean = false,
+    val explanation: String,
+    val screenedAtEpochMs: Long
 )
 
 data class AppSettings(

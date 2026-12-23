@@ -230,6 +230,18 @@ fun StructuredAnalysisReportView(
             record.inferenceLatencyMs?.let { ms ->
                 ReportKeyValueRow("Execution Latency", "$ms ms")
             }
+            if (record.scamIntentVerdict.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                ReportKeyValueRow("Language Detected", record.detectedLanguage.ifBlank { "Auto" })
+                ReportKeyValueRow("Scam-Context Result", record.scamIntentVerdict)
+                if (record.scamExplanation.isNotBlank()) {
+                    Text(
+                        text = record.scamExplanation,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                }
+            }
             if (record.explanation.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = SubtleBorder)

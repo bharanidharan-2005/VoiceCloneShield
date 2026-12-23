@@ -17,7 +17,9 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -266,7 +268,7 @@ fun VoxAegisLiveProtectionPreview() {
                 SecurityCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
@@ -276,23 +278,59 @@ fun VoxAegisLiveProtectionPreview() {
                         ) {
                             Icon(Icons.Rounded.PhoneInTalk, contentDescription = null, tint = ElectricBlue)
                             Text(
-                                text = "Caller Screening Foundation",
+                                text = "Caller Screening Service",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                         }
-                        StatusIndicatorChip(label = "Not Assigned", tone = StatusTone.NEUTRAL)
+                        StatusIndicatorChip(label = "Role Active", tone = StatusTone.SUCCESS)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "CallScreeningService inspects incoming caller numbers against your trusted lists without accessing private audio.",
+                        text = "CallScreeningService inspects incoming caller metadata against your trusted contacts without accessing call audio.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                        Text("Review & Configure Call Screening Role")
+                }
+                SecurityCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = ElectricBlue)
+                            Text(
+                                text = "Security Alerts & Haptics",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                        }
+                        StatusIndicatorChip(label = "6 Channels", tone = StatusTone.INFO)
                     }
+                }
+                SecurityCard {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = VioletAccent)
+                        Text(
+                            text = "On-Device Scam Phrase Spotting",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Supports Tamil, English & Tanglish multi-factor scam intent detection offline.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
                 }
             }
         }

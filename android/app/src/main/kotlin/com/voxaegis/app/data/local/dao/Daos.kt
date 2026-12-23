@@ -5,9 +5,11 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.voxaegis.app.core.model.RiskLevel
 import com.voxaegis.app.data.local.entity.AnalysisRecordEntity
 import com.voxaegis.app.data.local.entity.AppSettingsEntity
+import com.voxaegis.app.data.local.entity.CallScreeningEventEntity
 import com.voxaegis.app.data.local.entity.TrustedContactEntity
 import com.voxaegis.app.data.local.entity.UserProfileEntity
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +36,12 @@ interface TrustedContactDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(contact: TrustedContactEntity): Long
+
+    @Update
+    suspend fun update(contact: TrustedContactEntity)
+
+    @Query("SELECT * FROM trusted_contacts")
+    suspend fun getAllOnce(): List<TrustedContactEntity>
 
     @Query("UPDATE trusted_contacts SET isPrimary = 0 WHERE isPrimary = 1")
     suspend fun clearPrimaryFlags()
@@ -101,5 +109,26 @@ interface AppSettingsDao {
     suspend fun upsert(settings: AppSettingsEntity)
 
     @Query("DELETE FROM app_settings")
+    suspend fun clearAll()
+}
+
+@Dao
+interface CallScreeningEventDao {
+    @Query("SELECT * FROM call_screening_events ORDER BY screenedAtEpochMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 50): Flow<List<CallScreeningEventEntity>>
+
+    @Query("SELECT * FROM call_screening_events WHERE normalizedNumber = :normalized AND isManuallyFlagged = 1 LIMIT 1")
+    suspend fun findFlaggedByNormalizedNumber(normalized: String): CallScreeningEventEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(event: CallScreeningEventEntity): Long
+
+    @Query("UPDATE call_screening_events SET isManuallyFlagged = :flagged, screeningVerdict = :verdict, explanation = :explanation WHERE id = :eventId")
+    suspend fun updateReviewStatus(eventId: Long, flagged: Boolean, verdict: String, explanation: String)
+
+    @Query("DELETE FROM call_screening_events WHERE id = :eventId")
+    suspend fun deleteById(eventId: Long)
+
+    @Query("DELETE FROM call_screening_events")
     suspend fun clearAll()
 }
