@@ -10,13 +10,21 @@ import com.voxaegis.app.core.model.RiskLevel
 import com.voxaegis.app.data.local.dao.AnalysisRecordDao
 import com.voxaegis.app.data.local.dao.AppSettingsDao
 import com.voxaegis.app.data.local.dao.CallScreeningEventDao
+import com.voxaegis.app.data.local.dao.FamilySafetyDao
 import com.voxaegis.app.data.local.dao.TrustedContactDao
 import com.voxaegis.app.data.local.dao.UserProfileDao
 import com.voxaegis.app.data.local.entity.AnalysisRecordEntity
 import com.voxaegis.app.data.local.entity.AppSettingsEntity
 import com.voxaegis.app.data.local.entity.CallScreeningEventEntity
+import com.voxaegis.app.data.local.entity.DevicePairingEntity
+import com.voxaegis.app.data.local.entity.FamilyGroupEntity
+import com.voxaegis.app.data.local.entity.FamilyMemberEntity
+import com.voxaegis.app.data.local.entity.FamilySafeWordEntity
+import com.voxaegis.app.data.local.entity.GuardianAlertEntity
+import com.voxaegis.app.data.local.entity.GuardianPreferenceEntity
 import com.voxaegis.app.data.local.entity.TrustedContactEntity
 import com.voxaegis.app.data.local.entity.UserProfileEntity
+import com.voxaegis.app.data.local.entity.VoiceTemplateMetadataEntity
 
 class VoxAegisConverters {
     @TypeConverter
@@ -34,9 +42,16 @@ class VoxAegisConverters {
         TrustedContactEntity::class,
         AnalysisRecordEntity::class,
         AppSettingsEntity::class,
-        CallScreeningEventEntity::class
+        CallScreeningEventEntity::class,
+        FamilyGroupEntity::class,
+        FamilyMemberEntity::class,
+        DevicePairingEntity::class,
+        FamilySafeWordEntity::class,
+        GuardianPreferenceEntity::class,
+        GuardianAlertEntity::class,
+        VoiceTemplateMetadataEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(VoxAegisConverters::class)
@@ -46,6 +61,7 @@ abstract class VoxAegisDatabase : RoomDatabase() {
     abstract fun analysisRecordDao(): AnalysisRecordDao
     abstract fun appSettingsDao(): AppSettingsDao
     abstract fun callScreeningEventDao(): CallScreeningEventDao
+    abstract fun familySafetyDao(): FamilySafetyDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -89,6 +105,82 @@ abstract class VoxAegisDatabase : RoomDatabase() {
                         `isManuallyFlagged` INTEGER NOT NULL,
                         `explanation` TEXT NOT NULL,
                         `screenedAtEpochMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `family_groups` (
+                        `id` TEXT NOT NULL, `groupName` TEXT NOT NULL, `ownerLabel` TEXT NOT NULL,
+                        `role` TEXT NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `family_members` (
+                        `id` TEXT NOT NULL, `groupId` TEXT NOT NULL, `displayName` TEXT NOT NULL,
+                        `role` TEXT NOT NULL, `joinedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `device_pairings` (
+                        `id` TEXT NOT NULL, `groupId` TEXT NOT NULL, `deviceId` TEXT NOT NULL,
+                        `deviceName` TEXT NOT NULL, `status` TEXT NOT NULL, `isLocalDevice` INTEGER NOT NULL,
+                        `pairedKeyFingerprint` TEXT NOT NULL, `pairedAtEpochMs` INTEGER NOT NULL, `revokedAtEpochMs` INTEGER,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `family_safe_word_state` (
+                        `id` INTEGER NOT NULL, `verificationQuestion` TEXT NOT NULL, `answerHash` TEXT NOT NULL,
+                        `pairedSecretEncrypted` TEXT NOT NULL, `isEnabled` INTEGER NOT NULL,
+                        `challengeCounter` INTEGER NOT NULL, `lastVerifiedEpochMs` INTEGER, `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `guardian_preferences` (
+                        `id` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `guardianContactId` INTEGER,
+                        `explicitConsentGranted` INTEGER NOT NULL, `pushAlertsEnabled` INTEGER NOT NULL,
+                        `smsIntentConsentGranted` INTEGER NOT NULL, `fcmRegistered` INTEGER NOT NULL,
+                        `fcmTokenEncrypted` TEXT NOT NULL, `seniorLargeTextEnabled` INTEGER NOT NULL,
+                        `seniorHighContrastEnabled` INTEGER NOT NULL, `preferredLanguageCode` TEXT NOT NULL,
+                        `alertOnScamLanguage` INTEGER NOT NULL, `alertOnSpoofVoice` INTEGER NOT NULL,
+                        `alertOnFailedVerify` INTEGER NOT NULL, `alertOnRepeatedActivity` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `guardian_alerts` (
+                        `id` TEXT NOT NULL, `category` TEXT NOT NULL, `guardianName` TEXT NOT NULL,
+                        `guardianPhone` TEXT NOT NULL, `deliveryMethod` TEXT NOT NULL, `deliveryStatus` TEXT NOT NULL,
+                        `retryCount` INTEGER NOT NULL, `consentVerified` INTEGER NOT NULL, `summary` TEXT NOT NULL,
+                        `errorMessage` TEXT, `createdAtEpochMs` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `voice_template_metadata` (
+                        `id` TEXT NOT NULL, `memberLabel` TEXT NOT NULL, `consentGranted` INTEGER NOT NULL,
+                        `encryptedTemplatePayload` TEXT NOT NULL, `durationSec` REAL NOT NULL, `enrolledAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
                     )
                     """.trimIndent()
                 )

@@ -73,6 +73,96 @@ data class CallScreeningEventEntity(
     val screenedAtEpochMs: Long
 )
 
+@Entity(tableName = "family_groups")
+data class FamilyGroupEntity(
+    @PrimaryKey val id: String,
+    val groupName: String,
+    val ownerLabel: String,
+    val role: String,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+)
+
+@Entity(tableName = "family_members")
+data class FamilyMemberEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    val displayName: String,
+    val role: String,
+    val joinedAtEpochMs: Long
+)
+
+@Entity(tableName = "device_pairings")
+data class DevicePairingEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    val deviceId: String,
+    val deviceName: String,
+    val status: String,
+    val isLocalDevice: Boolean,
+    val pairedKeyFingerprint: String,
+    val pairedAtEpochMs: Long,
+    val revokedAtEpochMs: Long? = null
+)
+
+@Entity(tableName = "family_safe_word_state")
+data class FamilySafeWordEntity(
+    @PrimaryKey val id: Long = 1L,
+    val verificationQuestion: String,
+    val answerHash: String,
+    val pairedSecretEncrypted: String = "",
+    val isEnabled: Boolean,
+    val challengeCounter: Long = 0L,
+    val lastVerifiedEpochMs: Long? = null,
+    val updatedAtEpochMs: Long
+)
+
+@Entity(tableName = "guardian_preferences")
+data class GuardianPreferenceEntity(
+    @PrimaryKey val id: Long = 1L,
+    val enabled: Boolean = false,
+    val guardianContactId: Long? = null,
+    val explicitConsentGranted: Boolean = false,
+    val pushAlertsEnabled: Boolean = false,
+    val smsIntentConsentGranted: Boolean = false,
+    val fcmRegistered: Boolean = false,
+    val fcmTokenEncrypted: String = "",
+    val seniorLargeTextEnabled: Boolean = false,
+    val seniorHighContrastEnabled: Boolean = false,
+    val preferredLanguageCode: String = "en",
+    val alertOnScamLanguage: Boolean = true,
+    val alertOnSpoofVoice: Boolean = true,
+    val alertOnFailedVerify: Boolean = true,
+    val alertOnRepeatedActivity: Boolean = true,
+    val updatedAtEpochMs: Long = 0L
+)
+
+@Entity(tableName = "guardian_alerts")
+data class GuardianAlertEntity(
+    @PrimaryKey val id: String,
+    val category: String,
+    val guardianName: String,
+    val guardianPhone: String,
+    val deliveryMethod: String,
+    val deliveryStatus: String,
+    val retryCount: Int = 0,
+    val consentVerified: Boolean,
+    val summary: String,
+    val errorMessage: String? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+)
+
+@Entity(tableName = "voice_template_metadata")
+data class VoiceTemplateMetadataEntity(
+    @PrimaryKey val id: String,
+    val memberLabel: String,
+    val consentGranted: Boolean,
+    val encryptedTemplatePayload: String,
+    val durationSec: Float,
+    val enrolledAtEpochMs: Long
+)
+
 @Entity(tableName = "app_settings")
 data class AppSettingsEntity(
     @PrimaryKey val id: Long = 1L,

@@ -134,6 +134,48 @@ class BackendSyncClient @Inject constructor(
         }
     }
 
+    suspend fun syncFamilyPushRegistration(
+        deviceId: String,
+        fcmToken: String,
+        subscribed: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val config = dataStore.readBackendCredentialsSnapshot()
+        if (config.baseUrl.isBlank() || config.accessToken.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Backend session not configured."))
+        }
+        val normalized = validateEndpointUrl(config.baseUrl).getOrElse { return@withContext Result.failure(it) }
+        runCatching {
+            val resp = buildApi(normalized).registerPushSubscription(
+                request = PushRegisterDto(deviceId, fcmToken, subscribed),
+                bearerToken = "Bearer ${config.accessToken}",
+                apiKey = config.apiKey.ifBlank { null }
+            )
+            if (!resp.isSuccessful) throw IOException("Push registration failed (HTTP ${resp.code()}).")
+            Unit
+        }
+    }
+
+    suspend fun dispatchGuardianAlertToBackend(
+        category: String,
+        deliveryMethod: String,
+        summaryMetadataOnly: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val config = dataStore.readBackendCredentialsSnapshot()
+        if (config.baseUrl.isBlank() || config.accessToken.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Backend session not configured."))
+        }
+        val normalized = validateEndpointUrl(config.baseUrl).getOrElse { return@withContext Result.failure(it) }
+        runCatching {
+            val resp = buildApi(normalized).createGuardianAlert(
+                request = GuardianAlertCreateDto(category, deliveryMethod, summaryMetadataOnly),
+                bearerToken = "Bearer ${config.accessToken}",
+                apiKey = config.apiKey.ifBlank { null }
+            )
+            if (!resp.isSuccessful) throw IOException("Backend guardian alert rejected (HTTP ${resp.code()}).")
+            resp.body()?.deliveryStatus ?: "sent"
+        }
+    }
+
     private fun mapDtoToRecord(
         dto: BackendAnalysisResponseDto,
         inspection: AudioInspectionMetadata

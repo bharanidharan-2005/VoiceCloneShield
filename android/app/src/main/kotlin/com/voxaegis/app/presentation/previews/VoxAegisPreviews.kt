@@ -398,14 +398,14 @@ fun VoxAegisFamilySafetyPreview() {
                     ) {
                         Icon(Icons.Rounded.Shield, contentDescription = null, tint = SecurityGreen)
                         Text(
-                            text = "Trusted Contacts & Guardian Mode",
+                            text = "Senior Safety & Guardian Alerts",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Add emergency callback contacts and configure senior-citizen guardian alert preferences locally in Room.",
+                        text = "Pair trusted devices with short-lived tokens, verify safe-word with replay protection, and enable Large Text & Hindi/Telugu/Malayalam/Tamil scam checks.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )

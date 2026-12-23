@@ -264,7 +264,11 @@ class Phase3CallScreeningAndKeywordTest {
         FrameworkSQLiteOpenHelperFactory().create(config).use { it.writableDatabase.close() }
 
         val roomDb = Room.databaseBuilder(context, VoxAegisDatabase::class.java, dbName)
-            .addMigrations(VoxAegisDatabase.MIGRATION_1_2, VoxAegisDatabase.MIGRATION_2_3)
+            .addMigrations(
+                VoxAegisDatabase.MIGRATION_1_2,
+                VoxAegisDatabase.MIGRATION_2_3,
+                VoxAegisDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 

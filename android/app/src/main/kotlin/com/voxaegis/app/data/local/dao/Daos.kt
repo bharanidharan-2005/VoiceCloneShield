@@ -10,8 +10,15 @@ import com.voxaegis.app.core.model.RiskLevel
 import com.voxaegis.app.data.local.entity.AnalysisRecordEntity
 import com.voxaegis.app.data.local.entity.AppSettingsEntity
 import com.voxaegis.app.data.local.entity.CallScreeningEventEntity
+import com.voxaegis.app.data.local.entity.DevicePairingEntity
+import com.voxaegis.app.data.local.entity.FamilyGroupEntity
+import com.voxaegis.app.data.local.entity.FamilyMemberEntity
+import com.voxaegis.app.data.local.entity.FamilySafeWordEntity
+import com.voxaegis.app.data.local.entity.GuardianAlertEntity
+import com.voxaegis.app.data.local.entity.GuardianPreferenceEntity
 import com.voxaegis.app.data.local.entity.TrustedContactEntity
 import com.voxaegis.app.data.local.entity.UserProfileEntity
+import com.voxaegis.app.data.local.entity.VoiceTemplateMetadataEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -131,4 +138,85 @@ interface CallScreeningEventDao {
 
     @Query("DELETE FROM call_screening_events")
     suspend fun clearAll()
+}
+
+@Dao
+interface FamilySafetyDao {
+    @Query("SELECT * FROM family_groups ORDER BY createdAtEpochMs DESC LIMIT 1")
+    fun observePrimaryGroup(): Flow<FamilyGroupEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGroup(group: FamilyGroupEntity)
+
+    @Query("DELETE FROM family_groups")
+    suspend fun clearGroups()
+
+    @Query("SELECT * FROM family_members ORDER BY joinedAtEpochMs ASC")
+    fun observeMembers(): Flow<List<FamilyMemberEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMembers(members: List<FamilyMemberEntity>)
+
+    @Query("DELETE FROM family_members")
+    suspend fun clearMembers()
+
+    @Query("SELECT * FROM device_pairings ORDER BY pairedAtEpochMs DESC")
+    fun observePairings(): Flow<List<DevicePairingEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPairing(pairing: DevicePairingEntity)
+
+    @Query("UPDATE device_pairings SET status = 'REVOKED', revokedAtEpochMs = :revokedAt WHERE id = :pairingId")
+    suspend fun revokePairing(pairingId: String, revokedAt: Long)
+
+    @Query("DELETE FROM device_pairings WHERE id = :pairingId")
+    suspend fun removePairing(pairingId: String)
+
+    @Query("DELETE FROM device_pairings")
+    suspend fun clearPairings()
+
+    @Query("SELECT * FROM family_safe_word_state WHERE id = 1 LIMIT 1")
+    fun observeSafeWordState(): Flow<FamilySafeWordEntity?>
+
+    @Query("SELECT * FROM family_safe_word_state WHERE id = 1 LIMIT 1")
+    suspend fun getSafeWordState(): FamilySafeWordEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSafeWordState(entity: FamilySafeWordEntity)
+
+    @Query("DELETE FROM family_safe_word_state")
+    suspend fun clearSafeWordState()
+
+    @Query("SELECT * FROM guardian_preferences WHERE id = 1 LIMIT 1")
+    fun observeGuardianPreference(): Flow<GuardianPreferenceEntity?>
+
+    @Query("SELECT * FROM guardian_preferences WHERE id = 1 LIMIT 1")
+    suspend fun getGuardianPreference(): GuardianPreferenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGuardianPreference(pref: GuardianPreferenceEntity)
+
+    @Query("SELECT * FROM guardian_alerts ORDER BY createdAtEpochMs DESC LIMIT 50")
+    fun observeGuardianAlerts(): Flow<List<GuardianAlertEntity>>
+
+    @Query("SELECT * FROM guardian_alerts WHERE id = :alertId LIMIT 1")
+    suspend fun getGuardianAlert(alertId: String): GuardianAlertEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGuardianAlert(alert: GuardianAlertEntity)
+
+    @Query("DELETE FROM guardian_alerts")
+    suspend fun clearGuardianAlerts()
+
+    @Query("SELECT * FROM voice_template_metadata ORDER BY enrolledAtEpochMs DESC LIMIT 1")
+    fun observeVoiceTemplate(): Flow<VoiceTemplateMetadataEntity?>
+
+    @Query("SELECT * FROM voice_template_metadata ORDER BY enrolledAtEpochMs DESC LIMIT 1")
+    suspend fun getVoiceTemplate(): VoiceTemplateMetadataEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVoiceTemplate(template: VoiceTemplateMetadataEntity)
+
+    @Query("DELETE FROM voice_template_metadata")
+    suspend fun clearVoiceTemplates()
 }

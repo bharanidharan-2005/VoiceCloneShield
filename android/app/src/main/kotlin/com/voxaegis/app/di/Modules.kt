@@ -14,6 +14,7 @@ import com.voxaegis.app.data.local.VoxAegisDatabase
 import com.voxaegis.app.data.local.dao.AnalysisRecordDao
 import com.voxaegis.app.data.local.dao.AppSettingsDao
 import com.voxaegis.app.data.local.dao.CallScreeningEventDao
+import com.voxaegis.app.data.local.dao.FamilySafetyDao
 import com.voxaegis.app.data.local.dao.TrustedContactDao
 import com.voxaegis.app.data.local.dao.UserProfileDao
 import com.voxaegis.app.data.repository.AnalysisRecordRepositoryImpl
@@ -68,7 +69,11 @@ object DatabaseModule {
             VoxAegisDatabase::class.java,
             "voxaegis_local.db"
         )
-            .addMigrations(VoxAegisDatabase.MIGRATION_1_2, VoxAegisDatabase.MIGRATION_2_3)
+            .addMigrations(
+                VoxAegisDatabase.MIGRATION_1_2,
+                VoxAegisDatabase.MIGRATION_2_3,
+                VoxAegisDatabase.MIGRATION_3_4
+            )
             .build()
     }
 
@@ -86,6 +91,9 @@ object DatabaseModule {
 
     @Provides
     fun provideCallScreeningEventDao(db: VoxAegisDatabase): CallScreeningEventDao = db.callScreeningEventDao()
+
+    @Provides
+    fun provideFamilySafetyDao(db: VoxAegisDatabase): FamilySafetyDao = db.familySafetyDao()
 }
 
 @Module

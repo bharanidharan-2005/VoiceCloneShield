@@ -11,8 +11,14 @@ from django.db import transaction
 from rest_framework import serializers
 
 from shield_api.models import (
+    FamilyGroup,
+    FamilyInvitation,
+    FamilyMember,
     FamilySafeWord,
+    GuardianAlertEvent,
     GuardianAlertSetting,
+    PairedDevice,
+    PushNotificationSubscription,
     TrustedBusinessNumber,
     TrustedContact,
 )
@@ -281,3 +287,90 @@ class TrustedBusinessNumberSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         return TrustedBusinessNumber.objects.create(user=self.context["request"].user, **validated_data)
+
+
+class FamilyMemberSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+
+    class Meta:
+        model = FamilyMember
+        fields = ("id", "username", "role", "display_name", "joined_at")
+
+
+class PairedDeviceSerializer(serializers.ModelSerializer):
+    owner_username = serializers.CharField(source="user.username", read_only=True)
+
+    class Meta:
+        model = PairedDevice
+        fields = (
+            "id",
+            "group",
+            "owner_username",
+            "device_id",
+            "device_name",
+            "platform",
+            "public_fingerprint",
+            "is_active",
+            "paired_at",
+            "revoked_at",
+        )
+
+
+class FamilyGroupSerializer(serializers.ModelSerializer):
+    owner_username = serializers.CharField(source="owner.username", read_only=True)
+    members = FamilyMemberSerializer(many=True, read_only=True)
+    paired_devices = PairedDeviceSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = FamilyGroup
+        fields = ("id", "name", "owner_username", "members", "paired_devices", "created_at")
+        read_only_fields = ("id", "owner_username", "members", "paired_devices", "created_at")
+
+    def validate_name(self, value: str) -> str:
+        clean = value.strip()
+        if len(clean) < 2:
+            raise serializers.ValidationError("Family group name must be at least 2 characters.")
+        return clean
+
+
+class FamilyInvitationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FamilyInvitation
+        fields = ("id", "group", "invitee_label", "intended_role", "status", "expires_at", "created_at")
+        read_only_fields = ("id", "status", "created_at")
+
+
+class PushSubscriptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PushNotificationSubscription
+        fields = ("id", "device_id", "is_subscribed", "created_at", "updated_at")
+        read_only_fields = ("id", "created_at", "updated_at")
+
+
+class GuardianAlertEventSerializer(serializers.ModelSerializer):
+    guardian_name = serializers.CharField(source="guardian_contact.contact_name", read_only=True, default="")
+
+    class Meta:
+        model = GuardianAlertEvent
+        fields = (
+            "id",
+            "category",
+            "delivery_method",
+            "delivery_status",
+            "retry_count",
+            "summary_metadata_only",
+            "error_detail",
+            "guardian_contact",
+            "guardian_name",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "delivery_status",
+            "retry_count",
+            "error_detail",
+            "guardian_name",
+            "created_at",
+            "updated_at",
+        )

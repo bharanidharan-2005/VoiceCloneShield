@@ -71,6 +71,19 @@ data class BackendAnalysisResponseDto(
     @SerializedName("risk_assessment") val riskAssessment: BackendRiskAssessmentDto = BackendRiskAssessmentDto()
 )
 
+data class FamilyGroupCreateDto(val name: String, val device_id: String = "", val device_name: String = "")
+data class FamilyInviteCreateDto(val group: String, val invitee_label: String, val intended_role: String = "member", val expires_in_minutes: Int = 15)
+data class FamilyInviteRespondDto(val pairing_token: String, val action: String, val device_id: String = "", val device_name: String = "")
+data class PushRegisterDto(val device_id: String, val fcm_token: String, val is_subscribed: Boolean = true)
+data class GuardianAlertCreateDto(val category: String, val delivery_method: String, val summary_metadata_only: String)
+
+data class GenericMapResponseDto(
+    val id: String? = null,
+    val status: String? = null,
+    @SerializedName("pairing_token") val pairingToken: String? = null,
+    @SerializedName("delivery_status") val deliveryStatus: String? = null
+)
+
 interface VoxAegisBackendApi {
     @GET("api/v1/system/health")
     suspend fun getHealth(
@@ -90,4 +103,46 @@ interface VoxAegisBackendApi {
         @Header("Authorization") bearerToken: String,
         @Header("X-API-Key") apiKey: String? = null
     ): Response<BackendAnalysisResponseDto>
+
+    @POST("api/v1/family/groups")
+    suspend fun createFamilyGroup(
+        @Body request: FamilyGroupCreateDto,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<GenericMapResponseDto>
+
+    @POST("api/v1/family/invitations")
+    suspend fun createFamilyInvitation(
+        @Body request: FamilyInviteCreateDto,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<GenericMapResponseDto>
+
+    @POST("api/v1/family/invitations/respond")
+    suspend fun respondFamilyInvitation(
+        @Body request: FamilyInviteRespondDto,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<GenericMapResponseDto>
+
+    @POST("api/v1/family/devices/{deviceRecordId}/revoke")
+    suspend fun revokePairedDevice(
+        @retrofit2.http.Path("deviceRecordId") deviceRecordId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<GenericMapResponseDto>
+
+    @POST("api/v1/family/push/register")
+    suspend fun registerPushSubscription(
+        @Body request: PushRegisterDto,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<GenericMapResponseDto>
+
+    @POST("api/v1/family/alerts")
+    suspend fun createGuardianAlert(
+        @Body request: GuardianAlertCreateDto,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<GenericMapResponseDto>
 }

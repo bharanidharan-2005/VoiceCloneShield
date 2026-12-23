@@ -214,3 +214,223 @@ class TrustedBusinessNumber(models.Model):
 
     def __str__(self) -> str:
         return f"{self.business_name} ({self.phone_number})"
+
+
+class FamilyGroup(models.Model):
+    """Family protection group linking authorized family members and paired devices."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="owned_family_groups",
+        db_index=True,
+    )
+    name = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "family_groups"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.name} (owner={self.owner.username})"
+
+
+class FamilyMember(models.Model):
+    """Membership linking an authenticated user account to a FamilyGroup."""
+
+    ROLE_CHOICES = [
+        ("owner", "Owner"),
+        ("guardian", "Guardian"),
+        ("member", "Member"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    group = models.ForeignKey(
+        FamilyGroup,
+        on_delete=models.CASCADE,
+        related_name="members",
+        db_index=True,
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="family_memberships",
+        db_index=True,
+    )
+    role = models.CharField(max_length=24, choices=ROLE_CHOICES, default="member")
+    display_name = models.CharField(max_length=120, blank=True, default="")
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "family_members"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "user"],
+                name="uniq_family_member_group_user",
+            )
+        ]
+
+
+class FamilyInvitation(models.Model):
+    """
+    Short-lived cryptographic pairing invitation.
+    Only SHA-256 of the pairing token is stored; plaintext token is returned once at issuance.
+    """
+
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("accepted", "Accepted"),
+        ("rejected", "Rejected"),
+        ("revoked", "Revoked"),
+        ("expired", "Expired"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    group = models.ForeignKey(
+        FamilyGroup,
+        on_delete=models.CASCADE,
+        related_name="invitations",
+        db_index=True,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="issued_family_invitations",
+    )
+    invitee_label = models.CharField(max_length=120)
+    intended_role = models.CharField(max_length=24, default="member")
+    token_hash = models.CharField(max_length=128, unique=True, db_index=True)
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default="pending")
+    expires_at = models.DateTimeField(db_index=True)
+    responded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="responded_family_invitations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "family_invitations"
+        ordering = ["-created_at"]
+
+
+class PairedDevice(models.Model):
+    """Paired companion Android device registered inside an authorized FamilyGroup."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    group = models.ForeignKey(
+        FamilyGroup,
+        on_delete=models.CASCADE,
+        related_name="paired_devices",
+        db_index=True,
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="paired_devices",
+        db_index=True,
+    )
+    device_id = models.CharField(max_length=128)
+    device_name = models.CharField(max_length=160)
+    platform = models.CharField(max_length=32, default="android")
+    public_fingerprint = models.CharField(max_length=128, blank=True, default="")
+    is_active = models.BooleanField(default=True, db_index=True)
+    paired_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="revoked_family_devices",
+    )
+
+    class Meta:
+        db_table = "paired_devices"
+        ordering = ["-is_active", "-paired_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "user", "device_id"],
+                name="uniq_paired_device_group_user",
+            )
+        ]
+
+
+class PushNotificationSubscription(models.Model):
+    """Consent-controlled push registration for an Android device."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="push_subscriptions",
+        db_index=True,
+    )
+    device_id = models.CharField(max_length=128)
+    fcm_token = models.CharField(max_length=512)
+    is_subscribed = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "push_notification_subscriptions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "device_id"],
+                name="uniq_push_sub_user_device",
+            )
+        ]
+
+
+class GuardianAlertEvent(models.Model):
+    """
+    Consent-verified guardian alert history & delivery log.
+    Stores metadata summaries ONLY — never stores raw audio or conversation transcripts.
+    """
+
+    CATEGORY_CHOICES = [
+        ("high_risk_scam_language", "High-Risk Scam Language"),
+        ("suspicious_voice_analysis", "Suspicious Voice Analysis"),
+        ("failed_family_verification", "Failed Family Verification"),
+        ("repeated_suspicious_activity", "Repeated Suspicious Activity"),
+        ("user_emergency_alert", "User-Requested Emergency Alert"),
+    ]
+    DELIVERY_STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("sent", "Sent"),
+        ("failed", "Failed"),
+        ("consent_required", "Consent Required"),
+        ("user_initiated_sms", "User-Initiated SMS"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="guardian_alert_events",
+        db_index=True,
+    )
+    guardian_contact = models.ForeignKey(
+        TrustedContact,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="alert_events",
+    )
+    category = models.CharField(max_length=48, choices=CATEGORY_CHOICES)
+    delivery_method = models.CharField(max_length=32, default="push_notification")
+    delivery_status = models.CharField(max_length=32, choices=DELIVERY_STATUS_CHOICES, default="pending")
+    retry_count = models.IntegerField(default=0)
+    summary_metadata_only = models.CharField(max_length=300)
+    error_detail = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "guardian_alert_events"
+        ordering = ["-created_at"]

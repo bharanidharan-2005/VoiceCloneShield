@@ -134,9 +134,13 @@ class VoxAegisMigrationAndOrchestratorTest {
             helper.writableDatabase.close()
         }
 
-        // 2. Reopen using current Room schema (v3) with MIGRATION_1_2 + MIGRATION_2_3
+        // 2. Reopen using current Room schema (v4) with MIGRATION_1_2 + MIGRATION_2_3 + MIGRATION_3_4
         val roomDb = Room.databaseBuilder(context, VoxAegisDatabase::class.java, dbName)
-            .addMigrations(VoxAegisDatabase.MIGRATION_1_2, VoxAegisDatabase.MIGRATION_2_3)
+            .addMigrations(
+                VoxAegisDatabase.MIGRATION_1_2,
+                VoxAegisDatabase.MIGRATION_2_3,
+                VoxAegisDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 

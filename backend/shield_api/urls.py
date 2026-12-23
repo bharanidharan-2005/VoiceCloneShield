@@ -9,6 +9,16 @@ from shield_api.auth_views import (
     RegisterView,
     TokenRefreshView,
 )
+from shield_api.family_views import (
+    FamilyGroupListCreateView,
+    FamilyInvitationListCreateView,
+    FamilyInvitationRespondView,
+    GuardianAlertListCreateView,
+    GuardianAlertRetryView,
+    PairedDeviceListView,
+    PairedDeviceRevokeView,
+    PushSubscriptionView,
+)
 from shield_api.safety_views import (
     FamilySafeWordVerifyView,
     FamilySafeWordView,
@@ -49,6 +59,15 @@ urlpatterns = [
     path("safety/guardian", GuardianAlertSettingView.as_view(), name="safety-guardian"),
     path("whitelist", WhitelistListCreateView.as_view(), name="whitelist-list-create"),
     path("whitelist/<uuid:entry_id>", WhitelistDetailView.as_view(), name="whitelist-detail"),
+    # Family Pairing, Device Management, Push & Guardian Alerts (Phase 4)
+    path("family/groups", FamilyGroupListCreateView.as_view(), name="family-groups"),
+    path("family/invitations", FamilyInvitationListCreateView.as_view(), name="family-invitations"),
+    path("family/invitations/respond", FamilyInvitationRespondView.as_view(), name="family-invitations-respond"),
+    path("family/devices", PairedDeviceListView.as_view(), name="family-devices"),
+    path("family/devices/<uuid:device_record_id>/revoke", PairedDeviceRevokeView.as_view(), name="family-device-revoke"),
+    path("family/push/register", PushSubscriptionView.as_view(), name="family-push-register"),
+    path("family/alerts", GuardianAlertListCreateView.as_view(), name="family-alerts"),
+    path("family/alerts/<uuid:alert_id>/retry", GuardianAlertRetryView.as_view(), name="family-alerts-retry"),
     # System & Model Diagnostics
     path("system/health", SystemHealthView.as_view(), name="system-health"),
     path("models", ModelsListView.as_view(), name="models-list"),

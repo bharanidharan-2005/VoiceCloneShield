@@ -5,6 +5,7 @@ import com.voxaegis.app.core.model.SupportedAudioFormat
 import com.voxaegis.app.core.permissions.AppPermission
 import com.voxaegis.app.core.permissions.PermissionManager
 import com.voxaegis.app.core.security.SensitiveValueHasher
+import com.voxaegis.app.data.local.dao.FamilySafetyDao
 import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.domain.model.AppSettings
 import com.voxaegis.app.domain.model.AudioFileSelection
@@ -205,7 +206,8 @@ class ClearLocalDataUseCase @Inject constructor(
     private val contactRepository: TrustedContactRepository,
     private val analysisRecordRepository: AnalysisRecordRepository,
     private val settingsRepository: AppSettingsRepository,
-    private val callScreeningRepository: CallScreeningRepository
+    private val callScreeningRepository: CallScreeningRepository,
+    private val familySafetyDao: FamilySafetyDao
 ) {
     suspend operator fun invoke() {
         analysisRecordRepository.clearAll()
@@ -213,5 +215,11 @@ class ClearLocalDataUseCase @Inject constructor(
         contactRepository.clearAll()
         profileRepository.clearAll()
         settingsRepository.clearAll()
+        familySafetyDao.clearGroups()
+        familySafetyDao.clearMembers()
+        familySafetyDao.clearPairings()
+        familySafetyDao.clearSafeWordState()
+        familySafetyDao.clearGuardianAlerts()
+        familySafetyDao.clearVoiceTemplates()
     }
 }
