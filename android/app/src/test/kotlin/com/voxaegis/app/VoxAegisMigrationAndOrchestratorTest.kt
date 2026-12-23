@@ -31,6 +31,7 @@ import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.domain.model.AudioInspectionMetadata
 import com.voxaegis.app.domain.model.DecodedPcmAudio
 import com.voxaegis.app.domain.model.ModelDescriptor
+import com.voxaegis.app.domain.model.TrustedContact
 import com.voxaegis.app.domain.repository.AnalysisRecordRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -273,6 +274,117 @@ class VoxAegisMigrationAndOrchestratorTest {
             assertTrue(loginFail.exceptionOrNull()?.message?.contains("401") == true)
         } finally {
             mockServer.shutdown()
+        }
+    }
+
+    @Test
+    fun backendSyncClient_registerRefreshContactsAndLogoutFlow() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val testAesKey = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val testCrypto = object : KeystoreCryptoManager() {
+            override fun isKeystoreReady(): Boolean = true
+            override fun encrypt(plaintext: String): String {
+                if (plaintext.isEmpty()) return ""
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, testAesKey)
+                val iv = cipher.iv
+                val ct = cipher.doFinal(plaintext.toByteArray(java.nio.charset.StandardCharsets.UTF_8))
+                val combined = ByteArray(1 + iv.size + ct.size)
+                combined[0] = iv.size.toByte()
+                System.arraycopy(iv, 0, combined, 1, iv.size)
+                System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
+                return java.util.Base64.getEncoder().encodeToString(combined)
+            }
+            override fun decrypt(encoded: String): String {
+                if (encoded.isEmpty()) return ""
+                val combined = java.util.Base64.getDecoder().decode(encoded)
+                val ivLen = combined[0].toInt() and 0xFF
+                val iv = combined.copyOfRange(1, 1 + ivLen)
+                val ct = combined.copyOfRange(1 + ivLen, combined.size)
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(javax.crypto.Cipher.DECRYPT_MODE, testAesKey, javax.crypto.spec.GCMParameterSpec(128, iv))
+                return String(cipher.doFinal(ct), java.nio.charset.StandardCharsets.UTF_8)
+            }
+        }
+        val dataStore = VoxAegisPreferencesDataStore(context, testCrypto)
+        val syncClient = BackendSyncClient(context, dataStore)
+        val server = MockWebServer()
+        server.start()
+        try {
+            val baseUrl = server.url("/").toString()
+
+            // 1. Health check
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody("""{"status":"ok","database_connected":true}""")
+            )
+            val health = syncClient.checkServerHealth(baseUrl)
+            assertTrue(health.isSuccess)
+            assertTrue(health.getOrNull()?.databaseConnected == true)
+
+            // 2. Register with Set-Cookie refresh token
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(201)
+                    .addHeader("Set-Cookie", "voxaegis_refresh=refresh-v1; HttpOnly; Path=/")
+                    .setBody("""{"access":"jwt-access-1","user":{"id":10,"username":"anita","email":"anita@example.com"}}""")
+            )
+            val reg = syncClient.registerAndSaveCredentials(baseUrl, "anita", "anita@example.com", "StrongPass!23", "")
+            assertTrue(reg.isSuccess)
+            assertEquals("anita", reg.getOrNull())
+            val credsAfterReg = dataStore.readBackendCredentialsSnapshot()
+            assertEquals("jwt-access-1", credsAfterReg.accessToken)
+            assertEquals("voxaegis_refresh=refresh-v1", credsAfterReg.refreshCookie)
+
+            // 3. Token refresh sends Cookie header and stores rotated refresh token
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .addHeader("Set-Cookie", "voxaegis_refresh=refresh-v2; HttpOnly; Path=/")
+                    .setBody("""{"access":"jwt-access-2","user":{"id":10,"username":"anita"}}""")
+            )
+            val refreshed = syncClient.refreshAccessTokenIfNeeded()
+            assertTrue(refreshed.isSuccess)
+            assertEquals("jwt-access-2", refreshed.getOrNull())
+            server.takeRequest() // health
+            server.takeRequest() // register
+            val refreshReq = server.takeRequest()
+            assertEquals("voxaegis_refresh=refresh-v1", refreshReq.getHeader("Cookie"))
+            assertEquals("voxaegis_refresh=refresh-v2", dataStore.readBackendCredentialsSnapshot().refreshCookie)
+
+            // 4. Trusted contacts sync pushes only missing local numbers
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody("""{"total":1,"items":[{"id":"c1","contact_name":"Amma","phone_number":"+919876543210","relationship":"mother","is_primary":true}]}""")
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(201)
+                    .setBody("""{"id":"c2","contact_name":"Ravi","phone_number":"+919111222333","relationship":"brother","is_primary":false}""")
+            )
+            val contactsResult = syncClient.syncTrustedContactsWithBackend(
+                listOf(
+                    TrustedContact(1L, "Amma", "+91 98765 43210", "mother", isPrimary = true, isGuardian = true, createdAtEpochMs = 1L),
+                    TrustedContact(2L, "Ravi", "+919111222333", "brother", isPrimary = false, isGuardian = false, createdAtEpochMs = 2L)
+                )
+            )
+            assertTrue(contactsResult.isSuccess)
+            assertEquals(1 to 1, contactsResult.getOrNull())
+            server.takeRequest() // listContacts
+            val postContactReq = server.takeRequest()
+            assertEquals("Bearer jwt-access-2", postContactReq.getHeader("Authorization"))
+
+            // 5. Logout blacklists cookie and clears local credentials
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"detail":"Logged out successfully."}"""))
+            val logoutRes = syncClient.logoutFromBackend()
+            assertTrue(logoutRes.isSuccess)
+            val afterLogout = dataStore.readBackendCredentialsSnapshot()
+            assertEquals("", afterLogout.accessToken)
+            assertEquals("", afterLogout.refreshCookie)
+        } finally {
+            server.shutdown()
         }
     }
 }

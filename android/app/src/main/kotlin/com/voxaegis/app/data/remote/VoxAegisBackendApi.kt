@@ -15,6 +15,12 @@ data class LoginRequestDto(
     val password: String
 )
 
+data class RegisterRequestDto(
+    val username: String,
+    val email: String,
+    val password: String
+)
+
 data class AuthUserDto(
     val id: Long? = null,
     val username: String = "",
@@ -24,6 +30,30 @@ data class AuthUserDto(
 data class AuthResponseDto(
     val access: String = "",
     val user: AuthUserDto? = null
+)
+
+data class DetailMessageDto(
+    val detail: String = ""
+)
+
+data class TrustedContactDto(
+    val id: String = "",
+    @SerializedName("contact_name") val contactName: String = "",
+    @SerializedName("phone_number") val phoneNumber: String = "",
+    val relationship: String = "family",
+    @SerializedName("is_primary") val isPrimary: Boolean = false
+)
+
+data class TrustedContactCreateDto(
+    @SerializedName("contact_name") val contactName: String,
+    @SerializedName("phone_number") val phoneNumber: String,
+    val relationship: String = "family",
+    @SerializedName("is_primary") val isPrimary: Boolean = false
+)
+
+data class TrustedContactListDto(
+    val total: Int = 0,
+    val items: List<TrustedContactDto> = emptyList()
 )
 
 data class SystemHealthDto(
@@ -90,11 +120,42 @@ interface VoxAegisBackendApi {
         @Header("X-API-Key") apiKey: String? = null
     ): Response<SystemHealthDto>
 
+    @POST("api/v1/auth/register")
+    suspend fun register(
+        @Body request: RegisterRequestDto,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<AuthResponseDto>
+
     @POST("api/v1/auth/login")
     suspend fun login(
         @Body request: LoginRequestDto,
         @Header("X-API-Key") apiKey: String? = null
     ): Response<AuthResponseDto>
+
+    @POST("api/v1/auth/refresh")
+    suspend fun refreshToken(
+        @Header("Cookie") refreshCookie: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<AuthResponseDto>
+
+    @POST("api/v1/auth/logout")
+    suspend fun logout(
+        @Header("Cookie") refreshCookie: String? = null,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<DetailMessageDto>
+
+    @GET("api/v1/contacts")
+    suspend fun listContacts(
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<TrustedContactListDto>
+
+    @POST("api/v1/contacts")
+    suspend fun createContact(
+        @Body request: TrustedContactCreateDto,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-API-Key") apiKey: String? = null
+    ): Response<TrustedContactDto>
 
     @Multipart
     @POST("api/v1/audio/analyze")

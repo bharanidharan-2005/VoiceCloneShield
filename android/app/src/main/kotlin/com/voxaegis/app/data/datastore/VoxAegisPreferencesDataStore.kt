@@ -21,6 +21,7 @@ import javax.inject.Singleton
 data class DecryptedBackendCredentials(
     val baseUrl: String = "",
     val accessToken: String = "",
+    val refreshCookie: String = "",
     val apiKey: String = "",
     val username: String = ""
 )
@@ -43,6 +44,7 @@ class VoxAegisPreferencesDataStore @Inject constructor(
         val GUARDIAN_CONTACT_ID = longPreferencesKey("guardian_contact_id")
         val BACKEND_BASE_URL = stringPreferencesKey("backend_base_url")
         val BACKEND_TOKEN_ENC = stringPreferencesKey("backend_token_enc")
+        val BACKEND_REFRESH_COOKIE_ENC = stringPreferencesKey("backend_refresh_cookie_enc")
         val BACKEND_API_KEY_ENC = stringPreferencesKey("backend_api_key_enc")
         val BACKEND_USERNAME = stringPreferencesKey("backend_username")
     }
@@ -122,14 +124,21 @@ class VoxAegisPreferencesDataStore @Inject constructor(
     suspend fun saveBackendCredentials(
         baseUrl: String,
         accessToken: String,
-        apiKey: String,
-        username: String
+        refreshCookie: String = "",
+        apiKey: String = "",
+        username: String = ""
     ) {
         val encToken = if (accessToken.isNotBlank()) cryptoManager.encrypt(accessToken) else ""
+        val encRefresh = if (refreshCookie.isNotBlank()) cryptoManager.encrypt(refreshCookie) else ""
         val encKey = if (apiKey.isNotBlank()) cryptoManager.encrypt(apiKey) else ""
         context.voxAegisDataStore.edit { prefs ->
             prefs[Keys.BACKEND_BASE_URL] = baseUrl.trim()
             prefs[Keys.BACKEND_TOKEN_ENC] = encToken
+            if (encRefresh.isNotBlank()) {
+                prefs[Keys.BACKEND_REFRESH_COOKIE_ENC] = encRefresh
+            } else {
+                prefs.remove(Keys.BACKEND_REFRESH_COOKIE_ENC)
+            }
             if (encKey.isNotBlank()) {
                 prefs[Keys.BACKEND_API_KEY_ENC] = encKey
             } else {
@@ -142,12 +151,15 @@ class VoxAegisPreferencesDataStore @Inject constructor(
     suspend fun readBackendCredentialsSnapshot(): DecryptedBackendCredentials {
         val prefs = context.voxAegisDataStore.data.first()
         val encToken = prefs[Keys.BACKEND_TOKEN_ENC].orEmpty()
+        val encRefresh = prefs[Keys.BACKEND_REFRESH_COOKIE_ENC].orEmpty()
         val encKey = prefs[Keys.BACKEND_API_KEY_ENC].orEmpty()
         val decToken = if (encToken.isNotBlank()) runCatching { cryptoManager.decrypt(encToken) }.getOrDefault("") else ""
+        val decRefresh = if (encRefresh.isNotBlank()) runCatching { cryptoManager.decrypt(encRefresh) }.getOrDefault("") else ""
         val decKey = if (encKey.isNotBlank()) runCatching { cryptoManager.decrypt(encKey) }.getOrDefault("") else ""
         return DecryptedBackendCredentials(
             baseUrl = prefs[Keys.BACKEND_BASE_URL].orEmpty(),
             accessToken = decToken,
+            refreshCookie = decRefresh,
             apiKey = decKey,
             username = prefs[Keys.BACKEND_USERNAME].orEmpty()
         )
@@ -157,6 +169,7 @@ class VoxAegisPreferencesDataStore @Inject constructor(
         context.voxAegisDataStore.edit { prefs ->
             prefs.remove(Keys.BACKEND_BASE_URL)
             prefs.remove(Keys.BACKEND_TOKEN_ENC)
+            prefs.remove(Keys.BACKEND_REFRESH_COOKIE_ENC)
             prefs.remove(Keys.BACKEND_API_KEY_ENC)
             prefs.remove(Keys.BACKEND_USERNAME)
         }

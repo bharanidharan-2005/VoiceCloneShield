@@ -17,9 +17,9 @@ import javax.inject.Singleton
  * such as user profile recovery notes or future sync tokens.
  */
 @Singleton
-class KeystoreCryptoManager @Inject constructor() {
+open class KeystoreCryptoManager @Inject constructor() {
 
-    fun encrypt(plaintext: String): String {
+    open fun encrypt(plaintext: String): String {
         if (plaintext.isEmpty()) return ""
         return runCatching {
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -36,7 +36,7 @@ class KeystoreCryptoManager @Inject constructor() {
         }
     }
 
-    fun decrypt(encoded: String): String {
+    open fun decrypt(encoded: String): String {
         if (encoded.isEmpty()) return ""
         return runCatching {
             val combined = Base64.getDecoder().decode(encoded)
@@ -55,7 +55,7 @@ class KeystoreCryptoManager @Inject constructor() {
         }
     }
 
-    fun isKeystoreReady(): Boolean {
+    open fun isKeystoreReady(): Boolean {
         return runCatching {
             getOrCreateSecretKey()
             true

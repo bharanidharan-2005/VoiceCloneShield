@@ -6,6 +6,7 @@ import com.voxaegis.app.core.model.RiskLevel
 import com.voxaegis.app.data.datastore.VoxAegisPreferencesDataStore
 import com.voxaegis.app.domain.model.AnalysisRecord
 import com.voxaegis.app.domain.model.AudioInspectionMetadata
+import com.voxaegis.app.domain.model.TrustedContact
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,6 +60,67 @@ class BackendSyncClient @Inject constructor(
             .create(VoxAegisBackendApi::class.java)
     }
 
+    private fun extractCookiePair(headers: okhttp3.Headers): String {
+        val rawSetCookies = headers.values("Set-Cookie")
+        val refreshLine = rawSetCookies.firstOrNull { !it.startsWith("csrftoken=", ignoreCase = true) }
+            ?: rawSetCookies.firstOrNull()
+            ?: return ""
+        return refreshLine.substringBefore(";").trim()
+    }
+
+    suspend fun checkServerHealth(rawBaseUrl: String, apiKey: String? = null): Result<SystemHealthDto> =
+        withContext(Dispatchers.IO) {
+            val normalized = validateEndpointUrl(rawBaseUrl).getOrElse { return@withContext Result.failure(it) }
+            runCatching {
+                val resp = buildApi(normalized).getHealth(apiKey?.trim()?.ifBlank { null })
+                if (!resp.isSuccessful) {
+                    throw IOException("Backend health check failed (HTTP ${resp.code()}).")
+                }
+                resp.body() ?: throw IOException("Empty health response from backend.")
+            }
+        }
+
+    suspend fun registerAndSaveCredentials(
+        rawBaseUrl: String,
+        username: String,
+        email: String,
+        password: String,
+        apiKey: String?
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val normalized = validateEndpointUrl(rawBaseUrl).getOrElse { return@withContext Result.failure(it) }
+        val cleanUser = username.trim()
+        val cleanEmail = email.trim()
+        if (cleanUser.length < 3 || !cleanEmail.contains("@") || password.length < 8) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Provide username (>=3 chars), valid email, and password (>=8 chars).")
+            )
+        }
+        runCatching {
+            val api = buildApi(normalized)
+            val resp = api.register(
+                RegisterRequestDto(cleanUser, cleanEmail, password),
+                apiKey?.trim()?.ifBlank { null }
+            )
+            if (!resp.isSuccessful) {
+                throw IOException("Backend registration failed (HTTP ${resp.code()}).")
+            }
+            val body = resp.body() ?: throw IOException("Empty registration response from backend.")
+            if (body.access.isBlank()) {
+                throw IOException("Backend returned an empty access token.")
+            }
+            val cookiePair = extractCookiePair(resp.headers())
+            val resolvedUser = body.user?.username ?: cleanUser
+            dataStore.saveBackendCredentials(
+                baseUrl = normalized.trimEnd('/'),
+                accessToken = body.access,
+                refreshCookie = cookiePair,
+                apiKey = apiKey?.trim().orEmpty(),
+                username = resolvedUser
+            )
+            resolvedUser
+        }
+    }
+
     suspend fun loginAndSaveCredentials(
         rawBaseUrl: String,
         identifier: String,
@@ -80,15 +142,116 @@ class BackendSyncClient @Inject constructor(
             if (body.access.isBlank()) {
                 throw IOException("Backend returned an empty access token.")
             }
+            val cookiePair = extractCookiePair(resp.headers())
+            val resolvedUser = body.user?.username ?: cleanId
             dataStore.saveBackendCredentials(
                 baseUrl = normalized.trimEnd('/'),
                 accessToken = body.access,
+                refreshCookie = cookiePair,
                 apiKey = apiKey?.trim().orEmpty(),
-                username = body.user?.username ?: cleanId
+                username = resolvedUser
             )
-            body.user?.username ?: cleanId
+            resolvedUser
         }
     }
+
+    suspend fun refreshAccessTokenIfNeeded(): Result<String> = withContext(Dispatchers.IO) {
+        val config = dataStore.readBackendCredentialsSnapshot()
+        if (config.baseUrl.isBlank() || config.refreshCookie.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("No encrypted refresh cookie available; sign in again in Settings.")
+            )
+        }
+        val normalized = validateEndpointUrl(config.baseUrl).getOrElse { return@withContext Result.failure(it) }
+        runCatching {
+            val resp = buildApi(normalized).refreshToken(
+                refreshCookie = config.refreshCookie,
+                apiKey = config.apiKey.ifBlank { null }
+            )
+            if (!resp.isSuccessful) {
+                if (resp.code() == 401) {
+                    dataStore.clearBackendCredentials()
+                }
+                throw IOException("Backend token refresh failed (HTTP ${resp.code()}).")
+            }
+            val body = resp.body() ?: throw IOException("Empty refresh response from backend.")
+            if (body.access.isBlank()) throw IOException("Empty refreshed access token.")
+            val rotatedCookie = extractCookiePair(resp.headers()).ifBlank { config.refreshCookie }
+            dataStore.saveBackendCredentials(
+                baseUrl = normalized.trimEnd('/'),
+                accessToken = body.access,
+                refreshCookie = rotatedCookie,
+                apiKey = config.apiKey,
+                username = body.user?.username ?: config.username
+            )
+            body.access
+        }
+    }
+
+    suspend fun logoutFromBackend(): Result<Unit> = withContext(Dispatchers.IO) {
+        val config = dataStore.readBackendCredentialsSnapshot()
+        val result = runCatching {
+            if (config.baseUrl.isNotBlank()) {
+                val normalized = validateEndpointUrl(config.baseUrl).getOrNull()
+                if (normalized != null) {
+                    buildApi(normalized).logout(
+                        refreshCookie = config.refreshCookie.ifBlank { null },
+                        apiKey = config.apiKey.ifBlank { null }
+                    )
+                }
+            }
+            Unit
+        }
+        dataStore.clearBackendCredentials()
+        result
+    }
+
+    suspend fun syncTrustedContactsWithBackend(localContacts: List<TrustedContact>): Result<Pair<Int, Int>> =
+        withContext(Dispatchers.IO) {
+            val config = dataStore.readBackendCredentialsSnapshot()
+            if (config.baseUrl.isBlank() || config.accessToken.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("Backend session not configured."))
+            }
+            val normalized = validateEndpointUrl(config.baseUrl).getOrElse { return@withContext Result.failure(it) }
+            runCatching {
+                val api = buildApi(normalized)
+                var activeAccess = config.accessToken
+                var listResp = api.listContacts("Bearer $activeAccess", config.apiKey.ifBlank { null })
+                if (listResp.code() == 401 && config.refreshCookie.isNotBlank()) {
+                    activeAccess = refreshAccessTokenIfNeeded().getOrThrow()
+                    listResp = api.listContacts("Bearer $activeAccess", config.apiKey.ifBlank { null })
+                }
+                if (!listResp.isSuccessful) {
+                    throw IOException("Failed to fetch remote trusted contacts (HTTP ${listResp.code()}).")
+                }
+                val remoteItems = listResp.body()?.items.orEmpty()
+                val existingNumbers = remoteItems.map { normalizePhone(it.phoneNumber) }.toMutableSet()
+                var pushedCount = 0
+                for (contact in localContacts) {
+                    val norm = normalizePhone(contact.phoneNumber)
+                    if (norm.length in 7..15 && norm !in existingNumbers) {
+                        val createResp = api.createContact(
+                            request = TrustedContactCreateDto(
+                                contactName = contact.name.ifBlank { "Trusted Contact" },
+                                phoneNumber = norm,
+                                relationship = contact.relationship.ifBlank { "family" },
+                                isPrimary = contact.isPrimary
+                            ),
+                            bearerToken = "Bearer $activeAccess",
+                            apiKey = config.apiKey.ifBlank { null }
+                        )
+                        if (createResp.isSuccessful) {
+                            existingNumbers.add(norm)
+                            pushedCount++
+                        }
+                    }
+                }
+                remoteItems.size to pushedCount
+            }
+        }
+
+    private fun normalizePhone(raw: String): String =
+        raw.trim().replace(Regex("[\\s\\-().]+"), "")
 
     suspend fun analyzeAudioWithExplicitConsent(
         inspection: AudioInspectionMetadata,
@@ -115,11 +278,21 @@ class BackendSyncClient @Inject constructor(
             val part = MultipartBody.Part.createFormData("file", inspection.fileName, body)
 
             val api = buildApi(normalized)
-            val resp = api.analyzeAudio(
+            var activeAccess = config.accessToken
+            var resp = api.analyzeAudio(
                 file = part,
-                bearerToken = "Bearer ${config.accessToken}",
+                bearerToken = "Bearer $activeAccess",
                 apiKey = config.apiKey.ifBlank { null }
             )
+            if (resp.code() == 401 && config.refreshCookie.isNotBlank()) {
+                activeAccess = refreshAccessTokenIfNeeded().getOrThrow()
+                val retryPart = MultipartBody.Part.createFormData("file", inspection.fileName, bytes.toRequestBody(mediaType))
+                resp = api.analyzeAudio(
+                    file = retryPart,
+                    bearerToken = "Bearer $activeAccess",
+                    apiKey = config.apiKey.ifBlank { null }
+                )
+            }
             if (!resp.isSuccessful) {
                 val msg = when (resp.code()) {
                     401 -> "Backend session expired or invalid (HTTP 401). Sign in again in Settings."

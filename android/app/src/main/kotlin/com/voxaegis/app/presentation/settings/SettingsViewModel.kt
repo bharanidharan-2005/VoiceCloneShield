@@ -13,6 +13,7 @@ import com.voxaegis.app.domain.model.AppSettings
 import com.voxaegis.app.domain.model.BackendSyncSettings
 import com.voxaegis.app.domain.model.UserProfile
 import com.voxaegis.app.domain.repository.AppSettingsRepository
+import com.voxaegis.app.domain.repository.TrustedContactRepository
 import com.voxaegis.app.domain.repository.UserProfileRepository
 import com.voxaegis.app.domain.usecase.ClearLocalDataUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -40,6 +42,7 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val profileRepository: UserProfileRepository,
     private val settingsRepository: AppSettingsRepository,
+    private val trustedContactRepository: TrustedContactRepository,
     private val permissionManager: PermissionManager,
     private val keystoreCryptoManager: KeystoreCryptoManager,
     private val clearLocalDataUseCase: ClearLocalDataUseCase,
@@ -131,10 +134,68 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun registerBackendSession(baseUrl: String, username: String, email: String, password: String, apiKey: String) {
+        if (_connectingBackend.value) return
+        viewModelScope.launch {
+            _connectingBackend.value = true
+            val result = backendSyncClient.registerAndSaveCredentials(baseUrl, username, email, password, apiKey)
+            _connectingBackend.value = false
+            result.fold(
+                onSuccess = { user ->
+                    _feedback.value = "Registered and connected backend session ($user)."
+                },
+                onFailure = { exc ->
+                    _feedback.value = exc.message ?: "Backend registration failed."
+                }
+            )
+        }
+    }
+
+    fun checkBackendHealth(baseUrl: String, apiKey: String) {
+        if (_connectingBackend.value) return
+        viewModelScope.launch {
+            _connectingBackend.value = true
+            val result = backendSyncClient.checkServerHealth(baseUrl, apiKey)
+            _connectingBackend.value = false
+            result.fold(
+                onSuccess = { health ->
+                    _feedback.value = "Backend status: ${health.status} (DB connected: ${health.databaseConnected})."
+                },
+                onFailure = { exc ->
+                    _feedback.value = exc.message ?: "Backend health check failed."
+                }
+            )
+        }
+    }
+
+    fun syncTrustedContactsNow() {
+        if (_connectingBackend.value) return
+        viewModelScope.launch {
+            _connectingBackend.value = true
+            val contacts = trustedContactRepository.observeContacts().first()
+            val result = backendSyncClient.syncTrustedContactsWithBackend(contacts)
+            _connectingBackend.value = false
+            result.fold(
+                onSuccess = { (existingRemote, pushedCount) ->
+                    _feedback.value = "Synced trusted contacts ($existingRemote remote, $pushedCount uploaded)."
+                },
+                onFailure = { exc ->
+                    _feedback.value = exc.message ?: "Contact synchronization failed."
+                }
+            )
+        }
+    }
+
     fun disconnectBackendSession() {
         viewModelScope.launch {
-            dataStore.clearBackendCredentials()
-            _feedback.value = "Cleared saved backend session and credentials."
+            _connectingBackend.value = true
+            val res = backendSyncClient.logoutFromBackend()
+            _connectingBackend.value = false
+            _feedback.value = if (res.isSuccess) {
+                "Signed out on backend and cleared encrypted session."
+            } else {
+                "Cleared local backend credentials (server unreachable during logout)."
+            }
         }
     }
 

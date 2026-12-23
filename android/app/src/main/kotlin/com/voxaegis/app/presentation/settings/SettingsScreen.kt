@@ -268,19 +268,21 @@ fun SettingsScreen(
             SectionHeader(Icons.Rounded.CloudSync, "Optional Backend Sync (Explicit Consent)")
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "VoxAegis scans audio offline on-device by default. Optionally link an HTTPS Django server to allow consent-confirmed secondary uploads.",
+                text = "VoxAegis scans audio offline on-device by default. Optionally link an HTTPS Django server (or http://10.0.2.2:8080 on Android Emulator) for explicit-consent sync.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
             Spacer(modifier = Modifier.height(10.dp))
             var backendUrl by remember(state.backendSync.baseUrl) { mutableStateOf(state.backendSync.baseUrl) }
             var backendUser by remember(state.backendSync.username) { mutableStateOf(state.backendSync.username) }
+            var backendEmail by remember { mutableStateOf("") }
             var backendPass by remember { mutableStateOf("") }
             var backendApiKey by remember { mutableStateOf("") }
+            var isRegisterMode by remember { mutableStateOf(false) }
             OutlinedTextField(
                 value = backendUrl,
                 onValueChange = { backendUrl = it },
-                label = { Text("HTTPS Backend URL (e.g. https://shield.example.com)") },
+                label = { Text("Backend URL (https://... or http://10.0.2.2:8080)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -288,10 +290,20 @@ fun SettingsScreen(
             OutlinedTextField(
                 value = backendUser,
                 onValueChange = { backendUser = it },
-                label = { Text("Account Username or Email") },
+                label = { Text(if (isRegisterMode) "New Username" else "Account Username or Email") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (isRegisterMode) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = backendEmail,
+                    onValueChange = { backendEmail = it },
+                    label = { Text("Registration Email") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
                 value = backendPass,
@@ -317,20 +329,58 @@ fun SettingsScreen(
             ) {
                 Button(
                     onClick = {
-                        viewModel.connectBackendSession(backendUrl, backendUser, backendPass, backendApiKey)
+                        if (isRegisterMode) {
+                            viewModel.registerBackendSession(backendUrl, backendUser, backendEmail, backendPass, backendApiKey)
+                        } else {
+                            viewModel.connectBackendSession(backendUrl, backendUser, backendPass, backendApiKey)
+                        }
                         backendPass = ""
                     },
                     enabled = !state.isConnectingBackend,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (state.isConnectingBackend) "Connecting..." else "Sign In")
+                    Text(
+                        when {
+                            state.isConnectingBackend -> "Working..."
+                            isRegisterMode -> "Register"
+                            else -> "Sign In"
+                        }
+                    )
+                }
+                OutlinedButton(
+                    onClick = { isRegisterMode = !isRegisterMode },
+                    enabled = !state.isConnectingBackend,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isRegisterMode) "Use Sign In" else "New Account")
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { viewModel.checkBackendHealth(backendUrl, backendApiKey) },
+                    enabled = !state.isConnectingBackend && backendUrl.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Check Health")
                 }
                 if (state.backendSync.hasAuthToken) {
                     OutlinedButton(
-                        onClick = viewModel::disconnectBackendSession,
+                        onClick = viewModel::syncTrustedContactsNow,
+                        enabled = !state.isConnectingBackend,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Disconnect")
+                        Text("Sync Contacts")
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::disconnectBackendSession,
+                        enabled = !state.isConnectingBackend,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Sign Out")
                     }
                 }
             }
