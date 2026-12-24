@@ -14,3 +14,11 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Android Release Signing Credentials (NEVER commit secrets or keystores)
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+*.p12
+*.pk8

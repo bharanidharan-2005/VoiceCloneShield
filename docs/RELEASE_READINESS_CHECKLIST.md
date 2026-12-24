@@ -1,34 +1,47 @@
-# VoxAegis — Release Readiness Checklist
+# VoxAegis — Phase 5.1 Release Readiness Checklist
 
-**Target Application:** `com.voxaegis.app` (`versionName = "1.0.0"`, `versionCode = 1`)  
-**SDK Targets:** `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35`  
+**Application:** `com.voxaegis.app` (`versionName = "1.0.0"`, `versionCode = 1`, `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35`)  
 **Branch:** `feature/voxaegis-phase5`  
-**Overall Release Verdict:** **CONTROLLED PRE-RELEASE / NOT YET READY FOR PUBLIC PLAY STORE RELEASE** (Requires physical ARM64 validation + release signing keystore)
+**Overall Verdict:** **CONTROLLED PRE-RELEASE — NOT READY FOR PRODUCTION DISTRIBUTION**
 
 ---
 
-## 1. Release Verification Checklist
+## 1. Release Gate Checklist
 
-| Check Item | Status | Evidence / Blocker |
+| Gate Item | Status | Observed Evidence / Blocker |
 |---|---|---|
-| Clean source compilation (`assembleDebug`) | **PASS** | `app-debug.apk` (`95,144,997` bytes) built with zero errors |
-| R8 minification & resource shrinking (`assembleRelease`) | **PASS (Unsigned)** | `app-release-unsigned.apk` (`77,345,899` bytes) verified with `proguard-rules.pro` (`isMinifyEnabled = true`, `isShrinkResources = true`) |
-| Bundled AASIST asset uncompressed packaging | **PASS** | `androidResources { noCompress += "onnx" }` verified (`aasist.onnx` = `1,586,664` bytes) |
-| Instrumentation APK compilation (`assembleDebugAndroidTest`) | **PASS** | `app-debug-androidTest.apk` (`960,226` bytes) |
-| Android Lint & Release Vital Lint | **PASS** | `:app:lintDebug` and `:app:lintVitalRelease` passed cleanly |
-| Android JVM & Robolectric test suite (`testDebugUnitTest`) | **PASS** | **23/23 tests passed** across 7 suites (`0` failures, `0` skipped) |
-| Django backend checks & integration suite | **PASS** | `manage.py check` (`0 issues`) + **16/16 pytest tests passed** |
-| Network Security Config (`HTTPS` remote + loopback dev) | **PASS** | Verified in `network_security_config.xml` + manifest `@xml/network_security_config` |
-| On-device `aasist.onnx` parity vs PyTorch `AASIST.pth` | **PASS (CPU)** | Max abs diff `9.54e-07` on x86_64 CPU |
-| **Physical ARM64 device `connectedDebugAndroidTest`** | **BLOCKED** | **Blocker 1:** No attached phone (`adb devices -l` empty) and no AVD system image locally |
-| **Release Signing Configuration (`signingConfigs.release`)** | **FAIL / MISSING** | **Blocker 2:** `assembleRelease` outputs `app-release-unsigned.apk`; release keystore not configured |
-| **Signed App Bundle (`.aab`) generation (`bundleRelease`)** | **BLOCKED** | **Blocker 3:** Depends on release keystore provisioning |
-| **Production HTTPS backend deployment & FCM keys** | **NOT CONFIGURED** | Required only if opt-in cloud sync / push alerts are enabled in production |
+| Clean Git state prior to Phase 5.1 (`47b76fa`) | **PASS** | Verified `feature/voxaegis-phase5` matching `origin/feature/voxaegis-phase5` |
+| External release signing configuration & `.gitignore` hardening | **PASS** | Configured `VOXAEGIS_KEYSTORE_*` / `keystore.properties` lookup in `app/build.gradle.kts`; template at `android/keystore.properties.example`; secret extensions gitignored |
+| Missing signing credentials build-time validation (`.\gradlew.bat clean; .\gradlew.bat assembleRelease`) | **PASS** | Failed loudly with explicit missing credential `GradleException`; refused unsigned release packaging |
+| Debug APK build (`assembleDebug`) | **PASS** | `app-debug.apk` (`94,987,728` bytes), SHA-256 `59B32390BB8D50313AE320F411DCE33BB768B94681D0DAB3815B10AD68BEE3C3` |
+| Android Test APK build (`assembleDebugAndroidTest`) | **PASS** | `app-debug-androidTest.apk` (`960,226` bytes), SHA-256 `4633D8A38E06AF5E1A98C1C8888F3397DE895D2C2BB7FE148818C14960762C7C` |
+| Debug APK signature verification (`apksigner verify`) | **PASS** | Verified `CN=Android Debug` (SHA-256 `45ab4b055c7c7daa01ebd8028909dc0c5b751a5c2921b626bc195c89cc757a39`) |
+| Bundled `aasist.onnx` uncompressed APK packaging | **PASS** | `assets/models/aasist.onnx` (`Length=1586664`, `CompressedLength=1586664`) verified in `app-debug.apk` |
+| Android unit & Robolectric tests (`testDebugUnitTest`) | **PASS** | **23/23 tests passed** across 7 suites |
+| Android Lint (`lintDebug`) | **PASS** | Passed with 0 fatal errors |
+| Django REST backend verification (`manage.py check` + `pytest`) | **PASS** | `0` check issues; **16/16 pytest tests passed** |
+| Physical Android device connected (`adb devices -l`) | **FAIL / BLOCKED** | 0 connected handsets, 0 AVDs, no `system-images/` installed |
+| Connected instrumentation tests (`connectedDebugAndroidTest`) | **FAIL / BLOCKED** | `DeviceException: No connected devices!` |
+| ARM64 device AASIST benchmarking & Keystore/Telecom hardware tests | **NOT TESTED** | Blocked pending physical ARM64 Android phone |
+| Signed Release APK (`assembleRelease`) & signed AAB (`bundleRelease`) | **BLOCKED** | Blocked pending external release keystore + passwords (`VOXAEGIS_KEYSTORE_*` or `android/keystore.properties`) |
+| Release APK installation, startup smoke test & `apksigner verify` on release binary | **NOT TESTED** | Depends on signed release APK and physical device |
+| Production HTTPS Django deployment & FCM configuration | **NOT TESTED** | Required outside development loopback |
 
 ---
 
-## 2. Exact Release Blockers Must-Fix Before Beta/Store Rollout
+## 2. Exact Steps Required to Unblock Production Release
 
-1. **Provision Release Signing Keystore:** Configure CI/local environment variables (`KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) in `android/app/build.gradle.kts` (`signingConfigs.release`) and produce a signed AAB/APK — never commit `.jks`/`.keystore` files or passwords into Git.
-2. **Execute Hardware Validation Suite on Physical ARM64 Devices:** Connect target Android 10–15 handsets via USB debugging, run `.\gradlew.bat connectedDebugAndroidTest`, execute manual call-screening role tests + real microphone enrollment tests + live audio scanning across compressed MP3/M4A/OGG files, and update `PHYSICAL_DEVICE_VALIDATION_REPORT.md` & `AI_MODEL_PERFORMANCE_REPORT.md`.
-3. **Provision HTTPS Staging/Production Django Endpoint (if cloud features enabled):** Deploy Django backend behind TLS, configure allowed hosts & CSRF/CORS origins, verify `10.0.2.2` vs HTTPS behavior, and confirm runtime API-key / JWT token rotation over TLS.
+1. **Supply Release Keystore Credentials (Outside Git):**
+   Set environment variables `VOXAEGIS_KEYSTORE_PATH`, `VOXAEGIS_KEYSTORE_PASSWORD`, `VOXAEGIS_KEY_ALIAS`, `VOXAEGIS_KEY_PASSWORD` (or populate ignored `android/keystore.properties` from `android/keystore.properties.example`), then run:
+   ```powershell
+   cd android
+   .\gradlew.bat clean assembleRelease bundleRelease --no-daemon --no-configuration-cache
+   & "$env:ANDROID_HOME\build-tools\35.0.1\apksigner.bat" verify --print-certs app\build\outputs\apk\release\app-release.apk
+   ```
+2. **Connect Physical ARM64 Android Phone (USB Debugging):**
+   Run `adb devices -l` and execute:
+   ```powershell
+   .\gradlew.bat connectedDebugAndroidTest --no-daemon --no-configuration-cache
+   adb install -r app\build\outputs\apk\release\app-release.apk
+   ```
+   Complete manual call-screening role assignment, Keystore init, SAF media decoding, and live HTTPS Django sync verification, then replace `BLOCKED`/`NOT TESTED` rows in the reports with observed metrics.

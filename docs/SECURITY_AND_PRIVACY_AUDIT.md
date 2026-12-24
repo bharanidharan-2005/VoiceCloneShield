@@ -1,64 +1,31 @@
-# VoxAegis — Security & Privacy Audit Report
+# VoxAegis — Security & Privacy Audit Report (Phase 5.1)
 
-**Audit Scope:** Android APK Configuration, Permissions, Cryptographic Storage, Network Transport, Telecom Privacy, User Consent Gates, and Django API Authorization  
-**Branch:** `feature/voxaegis-phase5`  
-**Version Audited:** `com.voxaegis.app` (`versionCode = 1`, `versionName = "1.0.0"`)
+**Application ID:** `com.voxaegis.app` (`versionCode = 1`, `versionName = "1.0.0"`)  
+**Branch:** `feature/voxaegis-phase5`
 
 ---
 
-## 1. Android Manifest & Permission Minimization
+## 1. Security & Privacy Verification Status
 
-Inspected directly in `android/app/src/main/AndroidManifest.xml`:
-
-| Permission / Attribute | Status | Justification & Audit Outcome |
+| Security Control / Audit Item | Status | Observed Verification |
 |---|---|---|
-| `RECORD_AUDIO` | Runtime contextual | Used only for explicit user-initiated voice enrollment / microphone analysis sessions; no hidden background recording |
-| `POST_NOTIFICATIONS` | Runtime contextual | Alert channels for suspicious callers, family safety & analysis alerts; user-configurable |
-| `READ_CONTACTS` | Runtime optional | Used solely for single-number incoming caller lookup inside `VoxAegisCallScreeningService` when granted |
-| `INTERNET` | Normal permission | Strictly gated to explicit user sign-in / consent actions in `BackendSyncClient` |
-| `VIBRATE` | Normal permission | Alert haptics for warnings |
-| `android:allowBackup="false"` | Enabled | Prevents unencrypted ADB or cloud backup extraction of Room DB, DataStore prefs, and templates |
-| `VoxAegisCallScreeningService` | `BIND_SCREENING_SERVICE` | Protected by system `android.permission.BIND_SCREENING_SERVICE`; inspects incoming number metadata only |
+| Manifest permissions minimized (`aapt2 dump permissions`) | **PASS** | Only `RECORD_AUDIO`, `POST_NOTIFICATIONS`, `READ_CONTACTS`, `INTERNET`, `VIBRATE` (+ `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`) |
+| `android:allowBackup="false"` enforced | **PASS** | Verified in `AndroidManifest.xml` preventing unencrypted ADB/cloud extraction |
+| Cleartext remote HTTP blocked (`network_security_config.xml`) | **PASS** | `<base-config cleartextTrafficPermitted="false">`; cleartext allowed strictly for `10.0.2.2`, `127.0.0.1`, `localhost` |
+| Client-side HTTPS guard (`BackendSyncClient.validateEndpointUrl`) | **PASS** | Verified in `VoxAegisMigrationAndOrchestratorTest` |
+| Consent gates for cloud audio upload, voice template extraction & guardian alerts | **PASS** | Verified `SecurityException` enforcement in `VoxAegisMigrationAndOrchestratorTest` & `Phase4FamilyAndMultilingualTest` |
+| External release signing secret handling (`build.gradle.kts` + `.gitignore`) | **PASS** | Reads `VOXAEGIS_KEYSTORE_*` env vars or ignored `android/keystore.properties`; zero hardcoded secrets; `.jks`, `.keystore`, `.p12`, `.pk8`, `keystore.properties` gitignored |
+| Missing release credential validation gate | **PASS** | Verified via `.\gradlew.bat assembleRelease` failing loudly with missing field details |
+| ProGuard / R8 keep rules (`proguard-rules.pro`) | **PASS** | `isMinifyEnabled = true` and `isShrinkResources = true` preserved; verified against `:app:minifyReleaseWithR8` (pre-credential gate) |
+| Safe-Word hashing & offline replay protection (`SensitiveValueHasher`, `OfflineSafeWordProtocol`) | **PASS** | Salted PBKDF2-HMAC-SHA256 (`100,000` iterations) + HMAC time-bounded single-use nonces verified in unit tests |
+| Django API auth, JWT refresh rotation, blacklist logout & user isolation | **PASS** | `16/16` backend pytest tests + `MockWebServer` Android flow test passed |
+| `apksigner verify` on `app-debug.apk` | **PASS** | Verified debug signature (`CN=Android Debug`, SHA-256 `45ab4b05...757a39`) |
+| Hardware-backed `AndroidKeyStore` initialization on ARM64 phone | **BLOCKED** | Requires attached physical Android handset (`adb devices` empty) |
+| Release APK cryptographic signing (`apksigner verify` on release APK/AAB) | **BLOCKED** | Release keystore credentials not supplied in build environment |
 
 ---
 
-## 2. Cryptographic Storage & Key Management
+## 2. Explicit Platform & AI Disclosures Verified in Code
 
-- **Hardware Keystore Encryption (`KeystoreCryptoManager.kt`):**
-  - Uses `AndroidKeyStore` AES-256-GCM (`AES/GCM/NoPadding`, `GCM_TAG_BITS = 128`, `setRandomizedEncryptionRequired(true)`) under alias `voxaegis_local_vault_aes_key_v1`.
-  - Encrypts persisted backend JWT access tokens (`BACKEND_TOKEN_ENC`), rotated HttpOnly refresh cookies (`BACKEND_REFRESH_COOKIE_ENC`), optional `X-API-Key` (`BACKEND_API_KEY_ENC`), and enrolled family spectral templates (`FamilyVoiceVerifier`).
-  - Note: Production `KeystoreCryptoManager` refuses plaintext fallback (throws `SecurityException` if `AndroidKeyStore` is unavailable). Unit tests override it purely in memory via subclassing in `VoxAegisMigrationAndOrchestratorTest.kt`.
-- **Safe-Word Protection (`SensitiveValueHasher.kt`, `OfflineSafeWordProtocol.kt`):**
-  - Safe words are never stored in plaintext or exposed in notification previews; stored using salted `PBKDF2WithHmacSHA256` (`100,000` iterations, 16-byte salt, 256-bit key) and verified via constant-time `MessageDigest.isEqual`.
-  - Pre-paired offline verification uses HMAC-authenticated time-bounded challenges with single-use consumed-nonce tracking to reject expired or replayed tokens.
-
----
-
-## 3. Transport Security & API Authentication Boundaries
-
-- **Network Security Configuration (`network_security_config.xml`):**
-  - Enforces `<base-config cleartextTrafficPermitted="false">` across all remote origins.
-  - Allows cleartext HTTP strictly for local developer loopback hosts (`10.0.2.2`, `127.0.0.1`, `localhost`).
-- **Dual-Layer Client Guard (`BackendSyncClient.validateEndpointUrl`):**
-  - Rejects non-HTTPS remote URLs before OkHttp client initialization (verified by unit test `validateEndpointUrl("http://remote-server.com").isFailure`).
-- **Consent & Zero-Silent-Upload Enforcement:**
-  - `analyzeAudioWithExplicitConsent` throws `SecurityException` if `userConfirmedConsent == false` (verified in `VoxAegisMigrationAndOrchestratorTest`).
-  - `FamilyVoiceVerifier.extractEncryptedTemplate` throws `SecurityException` if `consentGranted == false`.
-  - `GuardianAlertCoordinator` blocks alerts with `SecurityException` unless `explicitConsentGranted == true` is stored in Room.
-- **Django User Isolation & Token Rotation:**
-  - Backend `/api/v1/auth/register`, `/login`, `/refresh`, `/logout`, `/contacts`, `/analysis/*`, `/reports/*`, and `/family/*` verified by `16/16` passing pytest tests including `test_unauthenticated_blocked_and_cross_user_isolation_enforced` and `test_family_pairing_expiry_revocation_and_cross_family_isolation`.
-
----
-
-## 4. Platform Honesty & AI Non-Proof Controls
-
-- `VoxAegisCallScreeningService` always responds with `setDisallowCall(false)` and `setRejectCall(false)` — never auto-terminating calls based on uncertain scores — and explicitly discloses that `CallScreeningService` receives **no cellular call audio**.
-- Risk summaries and `FamilyVoiceVerifier.NON_PROOF_WARNING` explicitly state that model logits and spectral similarity scores are **not proof of identity or legal proof of fraud**.
-
----
-
-## 5. Residual Risks & Audit Follow-ups
-
-1. **Physical device Keystore verification pending:** Hardware StrongBox/TEE behavior on target consumer Android devices could not be tested without attached hardware.
-2. **Release signing key custody:** Production release signing keystore (`signingConfigs.release`) must be provisioned outside source control via CI secrets / environment variables before Play Store or beta distribution.
-3. **FCM / Production Push Credentials:** Server-side remote push notifications require a configured FCM project/credentials outside local development mode; offline fallback SMS flows use user-initiated intents rather than silent `SEND_SMS`.
+- `VoxAegisCallScreeningService` responds immediately with `setDisallowCall(false)` and `setRejectCall(false)`, never drops incoming calls autonomously, inspects only caller metadata, and never claims access to cellular call audio.
+- `LocalRiskInterpreter` and `FamilyVoiceVerifier.NON_PROOF_WARNING` explicitly state that model logits and spectral similarity scores are risk indicators, not proof of identity or legal proof of fraud.

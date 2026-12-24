@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,39 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.isFile) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+fun resolveSigningSetting(envKey: String, propKey: String): String {
+    val fromEnv = System.getenv(envKey)?.trim().orEmpty()
+    if (fromEnv.isNotEmpty()) return fromEnv
+    return keystoreProps.getProperty(propKey)?.trim().orEmpty()
+}
+
+val releaseKeystorePath = resolveSigningSetting("VOXAEGIS_KEYSTORE_PATH", "storeFile")
+val releaseKeystorePassword = resolveSigningSetting("VOXAEGIS_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = resolveSigningSetting("VOXAEGIS_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = resolveSigningSetting("VOXAEGIS_KEY_PASSWORD", "keyPassword")
+
+val releaseKeystoreFile = releaseKeystorePath.takeIf { it.isNotEmpty() }?.let { path ->
+    val candidate = file(path)
+    if (candidate.exists()) candidate else rootProject.file(path)
+}
+val missingReleaseSigningFields = buildList {
+    if (releaseKeystorePath.isEmpty()) add("VOXAEGIS_KEYSTORE_PATH / storeFile")
+    else if (releaseKeystoreFile == null || !releaseKeystoreFile.isFile) {
+        add("Valid keystore file at '$releaseKeystorePath' (file not found)")
+    }
+    if (releaseKeystorePassword.isEmpty()) add("VOXAEGIS_KEYSTORE_PASSWORD / storePassword")
+    if (releaseKeyAlias.isEmpty()) add("VOXAEGIS_KEY_ALIAS / keyAlias")
+    if (releaseKeyPassword.isEmpty()) add("VOXAEGIS_KEY_PASSWORD / keyPassword")
+}
+val hasCompleteReleaseSigning = missingReleaseSigningFields.isEmpty()
 
 android {
     namespace = "com.voxaegis.app"
@@ -20,6 +55,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasCompleteReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -28,6 +74,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasCompleteReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -64,6 +113,24 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+gradle.taskGraph.whenReady {
+    val requiresReleaseSigning = allTasks.any { task ->
+        task.path == ":app:packageRelease" ||
+            task.path == ":app:assembleRelease" ||
+            task.path == ":app:bundleRelease" ||
+            task.path == ":app:signReleaseBundle"
+    }
+    if (requiresReleaseSigning && !hasCompleteReleaseSigning) {
+        throw GradleException(
+            "Release signing credentials are missing or invalid: " +
+                missingReleaseSigningFields.joinToString(", ") +
+                ". Supply VOXAEGIS_KEYSTORE_PATH, VOXAEGIS_KEYSTORE_PASSWORD, " +
+                "VOXAEGIS_KEY_ALIAS, and VOXAEGIS_KEY_PASSWORD as environment variables " +
+                "or in ignored android/keystore.properties (see android/keystore.properties.example)."
+        )
+    }
 }
 
 dependencies {

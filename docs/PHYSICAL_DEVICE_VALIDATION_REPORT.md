@@ -1,4 +1,4 @@
-# VoxAegis — Physical Device & Emulator Validation Report
+# VoxAegis — Physical Device & Emulator Validation Report (Phase 5.1)
 
 **Branch:** `feature/voxaegis-phase5`  
 **Host OS:** Windows  
@@ -6,56 +6,52 @@
 
 ---
 
-## 1. Environment Check Results
+## 1. Environment & Device Discovery
 
-| Check | Outcome | Observed Output |
+| Check | Status | Observed Evidence |
 |---|---|---|
-| `adb devices -l` | **0 devices attached** | Empty device list — no physical Android handset via USB debugging and no running emulator |
-| Local SDK directories (`$ANDROID_HOME`) | **No system images installed** | Present: `build-tools`, `emulator`, `licenses`, `platform-tools`, `platforms`; missing: `system-images/` and AVD images |
-| `assembleDebugAndroidTest` | **PASS** | Built `app-debug-androidTest.apk` (`960,226` bytes) containing `AasistOnnxInstrumentationTest` |
-| `connectedDebugAndroidTest` | **BLOCKED** | Cannot execute without an attached device or AVD runtime |
-
-**Factual statement:** Runtime physical-device and emulator tests were **NOT** executed on this machine. No runtime behavior (Keystore hardware initialization, MediaCodec AAC/MP3 hardware decoding, incoming call ring interception via `VoxAegisCallScreeningService`, or ARM64 inference timing) is claimed as passed.
-
----
-
-## 2. Workstation Static & Robolectric Pre-Validation (Executed)
-
-Prior to physical hardware testing, the compiled instrumentation APK and JVM/Robolectric test suite verified all code paths that do not require an ARM64 kernel or Binder hardware service:
-
-- **Compiled instrumentation suite:** `AasistOnnxInstrumentationTest.kt` compiles cleanly into `app-debug-androidTest.apk` (`960,226` bytes) and asserts bundled `aasist.onnx` initialization, asset size `> 1,000,000` bytes, finite logits output on `64,600` samples, and elapsed wall-clock latency.
-- **23 JVM / Robolectric unit & integration tests passed (`testDebugUnitTest`):**
-  - `DomainUseCasesTest` (3 tests)
-  - `Phase2AudioPipelineTest` (4 tests — container magic-byte inspection, WAV PCM decode, preprocessing windowing/padding, SNR/clipping/silence quality gates)
-  - `Phase3CallScreeningAndKeywordTest` (5 tests — caller classification, unknown/trusted/flagged handling, Tamil/English/Tanglish phrases, isolated keyword guard)
-  - `Phase4FamilyAndMultilingualTest` (5 tests — Hindi/Hinglish/Telugu/Tenglish/Malayalam/Manglish/Tamil phrase detection, offline safe-word HMAC expiry & replay protection, consent-gated spectral template extraction, consent-gated guardian alert retry/SMS fallback)
-  - `VoxAegisComponentsUiTest` (2 tests — Compose component semantics & rendering)
-  - `VoxAegisDatabaseTest` (1 test — Room DAO CRUD)
-  - `VoxAegisMigrationAndOrchestratorTest` (3 tests — Room `MIGRATION_1_2`->`3_4`, cloud consent enforcement, and `MockWebServer` `/auth/register` -> `/auth/refresh` cookie rotation -> `/contacts` sync -> `/auth/logout` flow)
+| `adb devices -l` | **BLOCKED** | Empty `List of devices attached` — 0 physical phones via USB debugging, 0 running emulators |
+| Local AVD check (`emulator -list-avds`) | **BLOCKED** | Empty AVD list; `$ANDROID_HOME` contains `build-tools` (`34.0.0`, `35.0.1`), `emulator`, `licenses`, `platform-tools`, `platforms` with **no `system-images/` directory** |
+| `assembleDebug` & `assembleDebugAndroidTest` | **PASS** | `app-debug.apk` (`94,987,728` bytes), `app-debug-androidTest.apk` (`960,226` bytes) |
+| `.\gradlew.bat connectedDebugAndroidTest` | **FAIL (Hardware Blocked)** | Executed directly; failed on `:app:connectedDebugAndroidTest` with `com.android.builder.testing.api.DeviceException: No connected devices!` |
+| `testDebugUnitTest` (JVM + Robolectric) | **PASS** | **23/23 tests passed** across 7 suites (`0` failures, `0` skipped) |
 
 ---
 
-## 3. Physical Hardware Validation Protocol (Pending Execution on Device)
+## 2. Physical Device Details
 
-Once a physical ARM64 Android phone (Android 8.0+ / API 26+, recommended Android 12–15) is connected via USB debugging, execute the following checklist and record actual device metrics:
+| Property | Status | Value |
+|---|---|---|
+| Device Model | **BLOCKED** | No physical Android device attached |
+| Android OS Version | **BLOCKED** | No physical Android device attached |
+| CPU ABI | **BLOCKED** | No physical ARM64 handset or AVD attached |
+| USB Debugging / ADB Authorization | **NOT TESTED** | No ADB device present |
 
-1. **Attach device and run tests:**
-   ```powershell
-   adb devices -l
-   $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-   .\gradlew.bat connectedDebugAndroidTest --no-daemon --no-configuration-cache
-   ```
-2. **Verify App Launch, Navigation & Keystore Hardware Init:**
-   - Launch `com.voxaegis.app`, complete Onboarding, inspect Settings -> Local Storage & Security (`KeystoreReady = true`), confirm hardware-backed `AndroidKeyStore` AES-256-GCM key generation succeeds without `SecurityException`.
-3. **Runtime Permissions & Denial Resilience:**
-   - Deny `RECORD_AUDIO`, `POST_NOTIFICATIONS`, and `READ_CONTACTS` individually; verify the app renders clear rationale states without crashing and keeps Audio Scanner functional for local SAF files.
-4. **CallScreeningService Role Assignment:**
-   - Grant the Android Call Screening Role (`RoleManager.ROLE_CALL_SCREENING`) to VoxAegis in system settings.
-   - Place test incoming calls from (a) a saved Trusted Contact, (b) an unknown unsaved number, and (c) a manually flagged number.
-   - Verify `VoxAegisCallScreeningService` responds immediately without dropping legitimate calls, persists `CallScreeningEventEntity` in Room, and survives process death/reboot.
-   - Confirm UI explicitly states caller screening inspects caller metadata only and cannot access cellular call audio.
-5. **SAF Audio Decoding & On-Device AASIST Execution:**
-   - Import real WAV, MP3, M4A, and OGG voice recordings via `OpenDocument`, inspect decoded PCM sample rate/channels/duration, run on-device ONNX inference, and record ARM64 latency & thermal behavior in `AI_MODEL_PERFORMANCE_REPORT.md`.
-6. **Optional Explicit-Consent Backend Sync:**
-   - On emulator: test against `http://10.0.2.2:8080`.
-   - On physical phone: connect to an **HTTPS** Django staging endpoint (cleartext remote HTTP is intentionally blocked by `network_security_config.xml`), register/sign in, sync trusted contacts, upload an explicitly consented audio file, verify report sync and sign-out token blacklisting.
+---
+
+## 3. Real-Device Functional Verification Status (Task 3)
+
+| Feature / Workflow | Status | Evidence / Reason |
+|---|---|---|
+| Application installation & startup (`app-debug.apk` / release APK) | **BLOCKED** | No attached device or emulator |
+| Android Keystore hardware initialization & AES-256-GCM decrypt/encrypt | **BLOCKED** | Hardware TEE/StrongBox init requires real Android device (`KeystoreCryptoManager` enforces hardware keyStore; unit tests override in-memory) |
+| Voice enrollment, Keystore template persistence & deletion | **NOT TESTED** | Consent gating & template math **PASS** in `Phase4FamilyAndMultilingualTest`; hardware capture + storage **BLOCKED** |
+| Runtime permission grants/denials (`RECORD_AUDIO`, `POST_NOTIFICATIONS`, `READ_CONTACTS`) & capture UI | **NOT TESTED** | Static manifest declarations verified via `aapt2 dump permissions`; interactive permission dialogs **BLOCKED** |
+| `CallScreeningService` role selection (`VoxAegisCallScreeningService`) | **BLOCKED** | Requires Android device `RoleManager`; Note: `CallScreeningService` inspects caller number metadata only and does **not** access cellular call audio |
+| Incoming call screening, notifications & haptics | **NOT TESTED** | Unit classifier & Room DB logging **PASS** (`Phase3CallScreeningAndKeywordTest`); live incoming call Telecom ring **BLOCKED** |
+| Room v4 persistence across app kill & device restart | **NOT TESTED** | Schema migrations `1->2->3->4` & DAO CRUD **PASS** in Robolectric (`VoxAegisDatabaseTest`, `VoxAegisMigrationAndOrchestratorTest`); OS restart recovery **BLOCKED** |
+| SAF `OpenDocument` decoding (WAV, MP3, M4A, OGG) | **NOT TESTED** | Decoder pipeline & quality analyzer **PASS** in `Phase2AudioPipelineTest`; MediaCodec device hardware codecs **BLOCKED** |
+| Live Django auth/refresh/logout & contact sync over HTTPS / `10.0.2.2:8080` | **NOT TESTED** | `MockWebServer` REST flow **PASS** (`VoxAegisMigrationAndOrchestratorTest`) & Django pytest **PASS** (`16/16`); live phone-to-server network call **BLOCKED** |
+
+---
+
+## 4. Exact Validation Commands Pending Physical Handset
+
+When an ARM64 Android handset is connected over USB debugging (`adb devices -l` shows `device`):
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+$env:ANDROID_HOME = "C:\Users\M.BHARANIDHARAN\AppData\Local\Android\Sdk"
+cd android
+.\gradlew.bat connectedDebugAndroidTest --no-daemon --no-configuration-cache
+```
